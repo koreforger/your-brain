@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your Brain · Keyboard shortcuts · Proposal 2</title>
+<style>
+:root{color-scheme:dark;--ink:#f1f3ff;--sub:#aab5ce;--accent:#b1c0ff;--line:#282f44}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:radial-gradient(ellipse 65% 460px at 90% 0,#202345,transparent),#0b0e18;font:15px/1.5 'Segoe UI',sans-serif}
+main{width:min(1060px,100%);padding:35px 30px 80px;margin:auto}
+.brand{font-size:11px;color:var(--accent);font-weight:650;letter-spacing:.18em}
+h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.045em;font-weight:600;margin:10px 0 0;line-height:1.2}
+h2{font-size:20px;font-weight:580;letter-spacing:-.02em;margin:21px 0 10px}
+p{color:var(--sub);max-width:790px;margin:9px 0}strong{color:#79deca}
+aside{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0 14px}
+article{border-radius:13px;padding:15px;background:linear-gradient(115deg,#1b2137,#141928);border:1px solid #303854}
+article b{display:block;font-size:14px;margin-top:9px;font-weight:500}
+summary{cursor:pointer;font-size:14px;color:var(--accent)}details{margin-bottom:4px}details p{font-size:14px}
+.tools{position:sticky;top:0;background:#0b0e18f7;padding:14px 0;display:flex;align-items:center;flex-wrap:wrap;gap:10px;z-index:1}
+input,select,button{border:1px solid #38405b;border-radius:9px;background:#131828;color:var(--ink);font:inherit;padding:10px 13px;height:44px;min-width:0}
+input{flex:1 1 270px}input::placeholder{color:#9ca8c4}select{max-width:100%;flex:0 1 auto}
+button,select{cursor:pointer}button{background:var(--accent);font-weight:600;color:#14192d}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+kbd{font:600 13px Consolas,monospace;color:#c9d4ff;border:1px solid #3b466a;background:#232b47;padding:4px 7px;border-radius:6px;display:inline-block;white-space:nowrap}
+.keys{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.keys i{color:#818ba9;font:13px 'Segoe UI',sans-serif}
+.row{display:grid;align-items:center;grid-template-columns:235px minmax(140px,1fr) 2.4fr;padding:13px 0;gap:15px;border-top:1px solid var(--line);break-inside:avoid}
+.row.path{grid-template-columns:235px 1fr}.row b{font-size:14px;font-weight:570}.row span{color:var(--sub);font-size:14px}
+[hidden]{display:none!important}section{scroll-margin-top:85px}section h2{color:#dce3ff}
+@media(max-width:810px){.row{grid-template-columns:minmax(165px,1fr) 1fr;gap:6px}.row span{grid-column:1/-1}.row.path{display:block}.path b{display:block}aside{grid-template-columns:1fr}article{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px}article b{margin:0;text-align:right}main{padding:24px 16px}.tools{position:static}select{flex:1}}
+@media(max-width:465px){.row{grid-template-columns:1fr}.row span{grid-column:auto}.keys{flex-wrap:wrap}article{flex-wrap:wrap}}
+@media print{*{color:#111!important;background:white!important;border-color:#ddd!important}main{padding:0}.tools,aside,details,#empty{display:none}section[hidden],.row[hidden]{display:grid!important}section[hidden]{display:block!important}section:first-of-type{display:none!important}h2{break-after:avoid}.row{padding:6px 0}.row span{font-size:12px}}
+</style></head><body><main>
+<div class="brand">YOUR BRAIN &nbsp; / &nbsp; PROPOSAL 02</div>
+<h1>Keyboard shortcuts</h1>
+<p><strong>For review.</strong> These are proposed changes. Your Brain 1.4 still uses the shortcuts shown under F1.</p>
+<aside>
+<article><div class="keys"><kbd>CTRL+↑</kbd><kbd>CTRL+↓</kbd></div><b>Select a thought</b></article>
+<article><div class="keys"><kbd>ALT+↑</kbd><kbd>ALT+↓</kbd></div><b>Reorder a pin</b></article>
+<article><div class="keys"><kbd>CTRL+A</kbd></div><b>Select all immediately</b></article>
+</aside>
+<details><summary>How shortcuts work in the list, editor and dialogs</summary><p>CTRL+A selects all immediately. CTRL+X, CTRL+C, CTRL+V, CTRL+Z, CTRL+Y, CTRL+S and CTRL+F also act on the first press. None of these waits for a second key.</p><p>In Thoughts, CTRL+↑ and CTRL+↓ select the previous or next thought. ALT+↑ and ALT+↓ move a pinned thought. When a text field has focus, text navigation wins.</p><p>CTRL+W closes one panel. ALT+← returns to Thoughts. ALT+F4 exits the app. CTRL+Backspace deletes the previous word.</p><p>The two existing date stamps are the only sequences. In raw Markdown, hold CTRL and tap D then D for the date, or D then T for date and time. Esc cancels the sequence.</p><p>Less frequent actions use the nearest menu or dialog. Tab moves between controls, arrows choose an item, Enter applies and Esc cancels. Deleting anything still requires confirmation.</p></details>
+<div class="tools">
+<input type="search" id="search" aria-label="Search shortcuts" placeholder="Search all actions or keys, e.g. paste, CTRL+S or pin">
+<select id="group" aria-label="Section"><option value="0">Everyday</option><option value="1">Proposed changes</option><option value="all">Full reference</option><option value="2">Text editing</option><option value="3">Thoughts</option><option value="4">Notes and panels</option><option value="5">App and workspaces</option><option value="6">Dialogs and menus</option><option value="7">Thoughts and filters · actions</option><option value="8">Notes and search · actions</option><option value="9">Graph and links · actions</option><option value="10">Reminders and appearance · actions</option><option value="11">Sync and export · actions</option></select>
+<button id="show" type="button">Show all</button>
+</div>
+<p id="empty" role="status" hidden>No matching shortcuts. Try an action name or a key combination.</p>
+<section data-id="0"><h2>Everyday</h2>
+<div class="row" data-keys="CTRL+↑ / CTRL+↓"><div class="keys"><kbd>CTRL+↑</kbd><i>or</i><kbd>CTRL+↓</kbd></div><b>Previous or next thought</b><span>Move the selection in the thought list. Plain ↑ and ↓ also work when the list has focus. Leave the order unchanged.</span></div>
+<div class="row" data-keys="CTRL+N"><div class="keys"><kbd>CTRL+N</kbd></div><b>New thought</b><span>Create a thought in the current workspace, including while editing another thought.</span></div>
+<div class="row" data-keys="F2"><div class="keys"><kbd>F2</kbd></div><b>Edit thought</b><span>Change the title, description, status or flags.</span></div>
+<div class="row" data-keys="ALT+S"><div class="keys"><kbd>ALT+S</kbd></div><b>Change status</b><span>Focus the selected row’s status picker. Choose Idea, In progress, On hold or Done with the arrows and Enter.</span></div>
+<div class="row" data-keys="ALT+P"><div class="keys"><kbd>ALT+P</kbd></div><b>Pin or unpin</b><span>Toggle the selected thought’s pin. Leave CTRL+P available for Print.</span></div>
+<div class="row" data-keys="ALT+↑ / ALT+↓"><div class="keys"><kbd>ALT+↑</kbd><i>or</i><kbd>ALT+↓</kbd></div><b>Move a pin</b><span>Reorder a pinned thought by one place. Only the pinned section changes.</span></div>
+<div class="row" data-keys="CTRL+M"><div class="keys"><kbd>CTRL+M</kbd></div><b>Set or edit reminder</b><span>Use the selected thought in the list or the open thought in the editor.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+D"><div class="keys"><kbd>CTRL+SHIFT+D</kbd></div><b>New note</b><span>Create a Markdown document in the open thought.</span></div>
+<div class="row" data-keys="CTRL+O"><div class="keys"><kbd>CTRL+O</kbd></div><b>Open or switch note</b><span>Replace the note in the active panel, even with four panels open.</span></div>
+<div class="row" data-keys="CTRL+W"><div class="keys"><kbd>CTRL+W</kbd></div><b>Close panel</b><span>Keep the note. Closing the last panel returns to Thoughts.</span></div>
+<div class="row" data-keys="ALT+←"><div class="keys"><kbd>ALT+←</kbd></div><b>Back to Thoughts</b><span>Save pending edits and leave the editor. Keep the panel layout for next time.</span></div>
+<div class="row" data-keys="CTRL+S"><div class="keys"><kbd>CTRL+S</kbd></div><b>Save</b><span>Save pending changes in all open notes to this device. Autosave still runs.</span></div>
+<div class="row" data-keys="CTRL+F"><div class="keys"><kbd>CTRL+F</kbd></div><b>Find</b><span>Search the current document. On the Thoughts screen, search the workspace.</span></div>
+<div class="row" data-keys="F9"><div class="keys"><kbd>F9</kbd></div><b>Sync now</b><span>Sync only the current linked workspace. If offline, queue one request. If unlinked, open settings without publishing.</span></div>
+<div class="row" data-keys="CTRL+,"><div class="keys"><kbd>CTRL+,</kbd></div><b>Appearance</b><span>Choose colours for this thought or the app default.</span></div>
+<div class="row" data-keys="CTRL+ALT+Z"><div class="keys"><kbd>CTRL+ALT+Z</kbd></div><b>Bring Your Brain forward</b><span>Keep the current Windows shortcut. One press restores and focuses the running app. It never launches a closed app.</span></div>
+</section>
+<section data-id="1" hidden><h2>Proposed changes</h2>
+<div class="row" data-keys="CTRL+↑ / CTRL+↓"><div class="keys"><kbd>CTRL+↑</kbd><i>or</i><kbd>CTRL+↓</kbd></div><b>Thought selection</b><span>Jump to the previous or next thought from the list. Keep plain arrow navigation too.</span></div>
+<div class="row" data-keys="ALT+P"><div class="keys"><kbd>ALT+P</kbd></div><b>Pin or unpin</b><span>Free CTRL+P for Print. This proposal adds no printing feature.</span></div>
+<div class="row" data-keys="ALT+S"><div class="keys"><kbd>ALT+S</kbd></div><b>Thought status</b><span>Open the selected thought’s status picker. CTRL+S stays Save.</span></div>
+<div class="row" data-keys="ALT+←"><div class="keys"><kbd>ALT+←</kbd></div><b>Return to Thoughts</b><span>Replace the current CTRL+Backspace binding so deleting a word never leaves the editor.</span></div>
+<div class="row" data-keys="CTRL+H"><div class="keys"><kbd>CTRL+H</kbd></div><b>Replace</b><span>Open the replacement field in the active Markdown note.</span></div>
+<div class="row" data-keys="F9"><div class="keys"><kbd>F9</kbd></div><b>Sync now</b><span>Sync only this linked workspace. CTRL+SHIFT+Y still opens the full sync panel.</span></div>
+</section>
+<section data-id="2" hidden><h2>Text editing</h2>
+<div class="row" data-keys="CTRL+A"><div class="keys"><kbd>CTRL+A</kbd></div><b>Select all</b><span>Select immediately in the focused field. Keep CTRL held and press C to copy everything.</span></div>
+<div class="row" data-keys="CTRL+X"><div class="keys"><kbd>CTRL+X</kbd></div><b>Cut</b><span>Cut the selection.</span></div>
+<div class="row" data-keys="CTRL+C"><div class="keys"><kbd>CTRL+C</kbd></div><b>Copy</b><span>Copy the selection.</span></div>
+<div class="row" data-keys="CTRL+V"><div class="keys"><kbd>CTRL+V</kbd></div><b>Paste</b><span>Paste at the cursor.</span></div>
+<div class="row" data-keys="CTRL+Z"><div class="keys"><kbd>CTRL+Z</kbd></div><b>Undo</b><span>Undo the last text edit.</span></div>
+<div class="row" data-keys="CTRL+Y / CTRL+SHIFT+Z"><div class="keys"><kbd>CTRL+Y</kbd><i>or</i><kbd>CTRL+SHIFT+Z</kbd></div><b>Redo</b><span>Redo the last undone edit.</span></div>
+<div class="row" data-keys="CTRL+Backspace / CTRL+Delete"><div class="keys"><kbd>CTRL+Backspace</kbd><i>or</i><kbd>CTRL+Delete</kbd></div><b>Delete a word</b><span>Delete the previous or next word. Stay in the editor.</span></div>
+<div class="row" data-keys="CTRL+← / CTRL+→"><div class="keys"><kbd>CTRL+←</kbd><i>or</i><kbd>CTRL+→</kbd></div><b>Move by word</b><span>Add SHIFT to extend the selection.</span></div>
+<div class="row" data-keys="CTRL+↑ / CTRL+↓"><div class="keys"><kbd>CTRL+↑</kbd><i>or</i><kbd>CTRL+↓</kbd></div><b>Move within text</b><span>Keep the editor’s normal paragraph movement. Add SHIFT to select.</span></div>
+<div class="row" data-keys="Home / End"><div class="keys"><kbd>Home</kbd><i>or</i><kbd>End</kbd></div><b>Start or end of line</b><span>Use CTRL with Home or End for the entire document. SHIFT extends the selection.</span></div>
+<div class="row" data-keys="CTRL+S"><div class="keys"><kbd>CTRL+S</kbd></div><b>Save</b><span>Save pending changes in all open notes to this device. Autosave still runs.</span></div>
+<div class="row" data-keys="CTRL+F"><div class="keys"><kbd>CTRL+F</kbd></div><b>Find</b><span>Search the current document. On the Thoughts screen, search the workspace.</span></div>
+<div class="row" data-keys="CTRL+H"><div class="keys"><kbd>CTRL+H</kbd></div><b>Find and replace</b><span>Open the replacement field in the active Markdown editor.</span></div>
+<div class="row" data-keys="F3 / SHIFT+F3"><div class="keys"><kbd>F3</kbd><i>or</i><kbd>SHIFT+F3</kbd></div><b>Next or previous match</b><span>Enter and SHIFT+Enter also work in the Find field.</span></div>
+<div class="row" data-keys="Esc"><div class="keys"><kbd>Esc</kbd></div><b>Close Find</b><span>Return to the note without changing the text.</span></div>
+</section>
+<section data-id="3" hidden><h2>Thoughts</h2>
+<div class="row" data-keys="CTRL+↑ / CTRL+↓"><div class="keys"><kbd>CTRL+↑</kbd><i>or</i><kbd>CTRL+↓</kbd></div><b>Previous or next thought</b><span>Move the selection in the thought list. Plain ↑ and ↓ also work when the list has focus. Leave the order unchanged.</span></div>
+<div class="row" data-keys="Enter"><div class="keys"><kbd>Enter</kbd></div><b>Open thought</b><span>Open the selected thought. On a focused control, activate that control instead.</span></div>
+<div class="row" data-keys="CTRL+N"><div class="keys"><kbd>CTRL+N</kbd></div><b>New thought</b><span>Create a thought in the current workspace, including while editing another thought.</span></div>
+<div class="row" data-keys="CTRL+K"><div class="keys"><kbd>CTRL+K</kbd></div><b>Switch thought</b><span>Type part of the title or note, use ↑ or ↓, then press Enter.</span></div>
+<div class="row" data-keys="CTRL+F"><div class="keys"><kbd>CTRL+F</kbd></div><b>Search thoughts</b><span>Search titles, descriptions, document names and Markdown. Esc clears the search and returns to the list.</span></div>
+<div class="row" data-keys="F2"><div class="keys"><kbd>F2</kbd></div><b>Edit thought</b><span>Change the title, description, status or flags.</span></div>
+<div class="row" data-keys="ALT+S"><div class="keys"><kbd>ALT+S</kbd></div><b>Change status</b><span>Focus the selected row’s status picker. Choose Idea, In progress, On hold or Done with the arrows and Enter.</span></div>
+<div class="row" data-keys="ALT+P"><div class="keys"><kbd>ALT+P</kbd></div><b>Pin or unpin</b><span>Toggle the selected thought’s pin. Leave CTRL+P available for Print.</span></div>
+<div class="row" data-keys="ALT+↑ / ALT+↓"><div class="keys"><kbd>ALT+↑</kbd><i>or</i><kbd>ALT+↓</kbd></div><b>Move a pin</b><span>Reorder a pinned thought by one place. Only the pinned section changes.</span></div>
+<div class="row" data-keys="CTRL+M"><div class="keys"><kbd>CTRL+M</kbd></div><b>Set or edit reminder</b><span>Use the selected thought in the list or the open thought in the editor.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+L"><div class="keys"><kbd>CTRL+SHIFT+L</kbd></div><b>Relevant thoughts</b><span>Manage the selected or open thought’s relevant links.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+E"><div class="keys"><kbd>CTRL+SHIFT+E</kbd></div><b>Export thought</b><span>Review the thought, documents and direct links before choosing a folder.</span></div>
+<div class="row" data-keys="SHIFT+F10"><div class="keys"><kbd>SHIFT+F10</kbd></div><b>Thought actions</b><span>Open the selected thought’s context menu. The Menu key also works.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+Delete"><div class="keys"><kbd>CTRL+SHIFT+Delete</kbd></div><b>Delete thought</b><span>Open confirmation for this thought and its owned documents. Related thoughts and dependencies survive.</span></div>
+</section>
+<section data-id="4" hidden><h2>Notes and panels</h2>
+<div class="row" data-keys="CTRL+SHIFT+D"><div class="keys"><kbd>CTRL+SHIFT+D</kbd></div><b>New note</b><span>Create a Markdown document in the open thought.</span></div>
+<div class="row" data-keys="CTRL+O"><div class="keys"><kbd>CTRL+O</kbd></div><b>Open or switch note</b><span>Replace the note in the active panel, even with four panels open.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+A"><div class="keys"><kbd>CTRL+SHIFT+A</kbd></div><b>Open beside</b><span>Add a reference panel. With all four panels occupied, choose a replacement.</span></div>
+<div class="row" data-keys="CTRL+W"><div class="keys"><kbd>CTRL+W</kbd></div><b>Close panel</b><span>Keep the note. Closing the last panel returns to Thoughts.</span></div>
+<div class="row" data-keys="ALT+←"><div class="keys"><kbd>ALT+←</kbd></div><b>Back to Thoughts</b><span>Save pending edits and leave the editor. Keep the panel layout for next time.</span></div>
+<div class="row" data-keys="F2"><div class="keys"><kbd>F2</kbd></div><b>Rename note</b><span>Rename the active document.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+P"><div class="keys"><kbd>CTRL+SHIFT+P</kbd></div><b>Markdown preview</b><span>Toggle between raw Markdown and the rendered preview.</span></div>
+<div class="row" data-keys="CTRL+1 … CTRL+4"><div class="keys"><kbd>CTRL+1 … CTRL+4</kbd></div><b>Focus a panel</b><span>Choose an open panel by position.</span></div>
+<div class="row" data-keys="CTRL+Tab / CTRL+SHIFT+Tab"><div class="keys"><kbd>CTRL+Tab</kbd><i>or</i><kbd>CTRL+SHIFT+Tab</kbd></div><b>Next or previous panel</b><span>Cycle through the open panels.</span></div>
+<div class="row" data-keys="F11"><div class="keys"><kbd>F11</kbd></div><b>Maximise or restore panel</b><span>Esc also restores a maximised panel after any open dialog or Find panel is closed.</span></div>
+<div class="row" data-keys="SHIFT+F10"><div class="keys"><kbd>SHIFT+F10</kbd></div><b>Note actions</b><span>Open the active document’s menu, including Copy Markdown.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+Delete"><div class="keys"><kbd>CTRL+SHIFT+Delete</kbd></div><b>Delete note</b><span>Confirm deletion of the active or highlighted owned document. A reference must be deleted from its own thought.</span></div>
+<div class="row" data-keys="CTRL+D+D"><div class="keys"><kbd>CTRL+D+D</kbd></div><b>Insert date</b><span>Insert yyyy-MM-dd followed by a colon and a new line in raw Markdown.</span></div>
+<div class="row" data-keys="CTRL+D+T"><div class="keys"><kbd>CTRL+D+T</kbd></div><b>Insert date and time</b><span>Insert yyyy-MM-dd HH:mm:ss followed by a colon and a new line in raw Markdown.</span></div>
+</section>
+<section data-id="5" hidden><h2>App and workspaces</h2>
+<div class="row" data-keys="F1"><div class="keys"><kbd>F1</kbd></div><b>Keyboard shortcuts</b><span>Show the app’s shortcut reference.</span></div>
+<div class="row" data-keys="CTRL+,"><div class="keys"><kbd>CTRL+,</kbd></div><b>Appearance</b><span>Choose colours for this thought or the app default.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+N"><div class="keys"><kbd>CTRL+SHIFT+N</kbd></div><b>New workspace</b><span>Create a local workspace.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+K"><div class="keys"><kbd>CTRL+SHIFT+K</kbd></div><b>Switch workspace</b><span>Choose the workspace to open.</span></div>
+<div class="row" data-keys="F9"><div class="keys"><kbd>F9</kbd></div><b>Sync now</b><span>Sync only the current linked workspace. If offline, queue one request. If unlinked, open settings without publishing.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+Y"><div class="keys"><kbd>CTRL+SHIFT+Y</kbd></div><b>Workspace sync</b><span>Manage connections, linked workspaces, queued requests and conflict copies.</span></div>
+<div class="row" data-keys="CTRL+SHIFT+M"><div class="keys"><kbd>CTRL+SHIFT+M</kbd></div><b>Focus a due reminder</b><span>Move focus to the current reminder alert.</span></div>
+<div class="row" data-keys="CTRL+ALT+Z"><div class="keys"><kbd>CTRL+ALT+Z</kbd></div><b>Bring Your Brain forward</b><span>Keep the current Windows shortcut. One press restores and focuses the running app. It never launches a closed app.</span></div>
+<div class="row" data-keys="ALT+Space"><div class="keys"><kbd>ALT+Space</kbd></div><b>Window menu</b><span>Use the Windows window menu for minimise, maximise or restore where available.</span></div>
+<div class="row" data-keys="ALT+F4"><div class="keys"><kbd>ALT+F4</kbd></div><b>Quit Your Brain</b><span>Save local changes and exit. Stay open if saving fails.</span></div>
+</section>
+<section data-id="6" hidden><h2>Dialogs and menus</h2>
+<div class="row" data-keys="Tab / SHIFT+Tab"><div class="keys"><kbd>Tab</kbd><i>or</i><kbd>SHIFT+Tab</kbd></div><b>Next or previous control</b><span>Move between fields, options and buttons. A dialog keeps focus until closed.</span></div>
+<div class="row" data-keys="↑ / ↓ / ← / →"><div class="keys"><kbd>↑</kbd><i>or</i><kbd>↓</kbd><i>or</i><kbd>←</kbd><i>or</i><kbd>→</kbd></div><b>Choose an option</b><span>Navigate menus, lists, palette swatches or a focused control.</span></div>
+<div class="row" data-keys="Space"><div class="keys"><kbd>Space</kbd></div><b>Toggle or activate</b><span>Toggle a checkbox or activate a focused button. In text, type a space.</span></div>
+<div class="row" data-keys="Enter"><div class="keys"><kbd>Enter</kbd></div><b>Open, save or apply</b><span>Use the highlighted choice. A multiline field still accepts a new line. Destructive confirmations start on Cancel.</span></div>
+<div class="row" data-keys="Esc"><div class="keys"><kbd>Esc</kbd></div><b>Cancel or go back</b><span>Dismiss the topmost menu or dialog and return focus to its owner.</span></div>
+</section>
+<section data-id="7" hidden><h2>Thoughts and filters · actions</h2>
+<div class="row path"><b>Filter by status</b><span>Press CTRL+F, then Tab to the status filter. Choose Open, All statuses, Idea, In progress, On hold or Done. Open excludes Done.</span></div>
+<div class="row path"><b>Filter by flag</b><span>Press CTRL+F, then Tab twice. Select a flag or All flags. Combine it with search and status.</span></div>
+<div class="row path"><b>Clear filters</b><span>Clear the search, choose All statuses and All flags. With no matches, use the Clear filters button.</span></div>
+<div class="row path"><b>Complete or reopen</b><span>Use ALT+S and choose Done or In progress. To find a completed thought, filter by Done.</span></div>
+<div class="row path"><b>Edit flags</b><span>Press F2. Tab to the flag field, type a name and press Enter to add it. Activate a flag’s remove button to remove it.</span></div>
+<div class="row path"><b>Details or Dependencies</b><span>Tab to the view buttons and activate Details or Dependencies.</span></div>
+<div class="row path"><b>Select a reminder</b><span>From the thought list, → focuses the selected row’s bell. Enter opens it. ← returns to the list.</span></div>
+</section>
+<section data-id="8" hidden><h2>Notes and search · actions</h2>
+<div class="row path"><b>This thought or other thoughts</b><span>Press CTRL+O. Choose the source, search, then use ↑ or ↓ and Enter. Opening a reference keeps its original owner.</span></div>
+<div class="row path"><b>Where to create a note</b><span>Press CTRL+SHIFT+D. Toggle Open in a new panel with Space when a slot is available.</span></div>
+<div class="row path"><b>Copy whole Markdown</b><span>Press SHIFT+F10, choose Copy Markdown and press Enter. CTRL+C always copies the selection.</span></div>
+<div class="row path"><b>Adjust panel sizes</b><span>Tab to a divider. Use ← or → for width and ↑ or ↓ for height. Enter resets that divider.</span></div>
+<div class="row path"><b>Match case and replace</b><span>Press CTRL+H. Tab to Match case, Replace or Replace all. Use Space or Enter on the focused control.</span></div>
+</section>
+<section data-id="9" hidden><h2>Graph and links · actions</h2>
+<div class="row path"><b>Manage dependencies</b><span>Press SHIFT+F10 on a thought and choose Manage dependencies. In the graph, use Add dependency for the focused node.</span></div>
+<div class="row path"><b>Add a link</b><span>Search in Dependencies or Relevant thoughts, select a thought and confirm. Add an optional reason for a relevant link.</span></div>
+<div class="row path"><b>Review or remove a link</b><span>Tab to the linked thought to open it, the pencil to edit its reason or Remove link to confirm removal. Keep both thoughts.</span></div>
+<div class="row path"><b>Open or focus a node</b><span>Tab to a graph node and press Enter to open it. Use its menu to focus that branch, manage dependencies or export.</span></div>
+<div class="row path"><b>Return or reveal</b><span>Choose Back to selection or Show completed on the graph when available.</span></div>
+<div class="row path"><b>Zoom or fit</b><span>Tab to Zoom out, Zoom in, the percentage for 100% or Fit graph. Press Enter.</span></div>
+<div class="row path"><b>Pan the graph</b><span>With the graph canvas focused, use the arrow keys. Esc returns focus to the list.</span></div>
+</section>
+<section data-id="10" hidden><h2>Reminders and appearance · actions</h2>
+<div class="row path"><b>Schedule or reschedule</b><span>Press CTRL+M. Tab through date, time, presets and message. Choose ten minutes, an hour, tomorrow or next week, or enter your own date and time. Save with Enter.</span></div>
+<div class="row path"><b>Remove a reminder</b><span>Press CTRL+M on a scheduled thought. Tab to Remove and activate it.</span></div>
+<div class="row path"><b>Review due alerts</b><span>Press CTRL+SHIFT+M. Tab to Previous or Next when several alerts are due.</span></div>
+<div class="row path"><b>Act on a reminder</b><span>Choose Open thought, snooze for ten minutes, reschedule or dismiss. Only the focused alert changes.</span></div>
+<div class="row path"><b>Choose a colour</b><span>Press CTRL+, to open Appearance. Choose This thought or App default. Use arrows, Home or End to select a swatch, Enter to apply or Esc to cancel. Use app default clears an override.</span></div>
+</section>
+<section data-id="11" hidden><h2>Sync and export · actions</h2>
+<div class="row path"><b>Pair or disconnect</b><span>Press CTRL+SHIFT+Y. Paste the device token and choose Connect, or select Disconnect this PC and confirm.</span></div>
+<div class="row path"><b>Sync every workspace</b><span>Open Workspace sync and choose Sync all linked workspaces. Paused links stay paused.</span></div>
+<div class="row path"><b>Publish or download</b><span>Choose Publish on a local workspace and confirm, or use Open from cloud and select Download. Select a workspace name to open its local copy.</span></div>
+<div class="row path"><b>Manage a link</b><span>Select Pause, Resume, Reconnect or Cancel queued sync on that workspace. Pause before choosing Remove link and confirming.</span></div>
+<div class="row path"><b>Copy an ID</b><span>Focus Copy device ID or Copy workspace ID and press Enter.</span></div>
+<div class="row path"><b>Resolve conflict copies</b><span>Choose Compare. Review the texts and choose Keep both, Keep recovery, Use original or Use copy text. Acknowledge older notices with Got it.</span></div>
+<div class="row path"><b>Export a thought</b><span>Press CTRL+SHIFT+E. Review the included thoughts, choose a folder and select Keep both or Replace if needed. Use Back to reconsider.</span></div>
+<div class="row path"><b>After export</b><span>Choose Open folder, Copy folder path or Done. If an operation fails, Tab to Retry and press Enter.</span></div>
+</section>
+<script>
+const search=document.getElementById('search'), group=document.getElementById('group'), empty=document.getElementById('empty')
+function normal(s){return s.toLowerCase().replace(/control/g,'ctrl').replace(/arrowup|\bup\b/g,'↑').replace(/arrowdown|\bdown\b/g,'↓').replace(/\s/g,'')}
+function render(){
+  const query=search.value.toLowerCase().trim()
+  const isKey=/^(ctrl|control|alt|shift)\s*\+/.test(query)
+  let n=0
+  for(const section of document.querySelectorAll('section')){
+    const index=section.dataset.id
+    const active=group.value==='all'?Number(index)>1:group.value===index
+    let matched=0
+    for(const row of section.querySelectorAll('.row')){
+      const keys=(row.dataset.keys||'').split(' / ').map(normal)
+      const text=[...row.children].map(el=>el.textContent).join(' ').toLowerCase()
+      row.hidden=!active||!(isKey?keys.includes(normal(query)):query.split(/\s+/).every(word=>text.includes(word)))
+      if(!row.hidden)matched++
+    }
+    section.hidden=!matched
+    n+=matched
+  }
+  empty.hidden=n!==0
+}
+search.oninput=()=>{group.value=search.value?'all':'0';render()}
+group.onchange=()=>{search.value='';render()}
+document.getElementById('show').onclick=()=>{group.value='all';search.value='';render()}
+render()
+</script></main></body></html>

@@ -1,0 +1,100 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function active(uid) {
+      return !exists(/databases/$(database)/documents/blocked/$(uid));
+    }
+    function adminIssued(g) {
+      return request.auth.uid.matches('yb-[a-f0-9]{32}')
+        && request.auth.token.firebase.sign_in_provider == 'custom'
+        && request.auth.token.yb_group == g;
+    }
+    function anonymous() {
+      return request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function full(g) {
+      return request.auth != null && active(request.auth.uid) &&
+        ((adminIssued(g) && request.auth.token.yb_all == true) ||
+        (anonymous() && exists(/databases/$(database)/documents/groups/$(g)/devices/$(request.auth.uid))));
+    }
+    function permitted(g, w) {
+      return full(g) || (request.auth != null && adminIssued(g) &&
+        active(request.auth.uid) && w in request.auth.token.yb_spaces);
+    }
+    // No client can read or enumerate invitations. Both halves of the claim
+    // must be present in the same atomic commit, and neither can be reused.
+    match /groups/{g}/invitations/{code} {
+      allow create: if full(g) && code.matches('[0-9a-f]{64}')
+        && request.resource.data.keys().hasOnly(['issuer','created'])
+        && request.resource.data.issuer == request.auth.uid
+        && request.resource.data.created == request.time;
+      allow update: if request.auth != null && anonymous() && active(request.auth.uid)
+        && active(resource.data.issuer)
+        && request.time < resource.data.created + duration.value(10, 'm')
+        && !('claimed' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed'])
+        && request.resource.data.claimed == request.auth.uid
+        && getAfter(/databases/$(database)/documents/groups/$(g)/devices/$(request.auth.uid)).data.code == code;
+    }
+    match /groups/{g}/devices/{uid} {
+      function claiming(code) {
+        let invitation = /databases/$(database)/documents/groups/$(g)/invitations/$(code);
+        return code.matches('[0-9a-f]{64}') && !('claimed' in get(invitation).data)
+          && getAfter(invitation).data.claimed == uid;
+      }
+      allow create: if request.auth != null && anonymous() && request.auth.uid == uid
+        && active(uid) && request.resource.data.keys().hasOnly(['code'])
+        && claiming(request.resource.data.code);
+    }
+    function expired(data) {
+      return 'deletedAt' in data && request.time >= data.deletedAt + duration.value(30,'d');
+    }
+    match /groups/{g}/expired/{w} {
+      function retiring() {
+        let head = /databases/$(database)/documents/groups/$(g)/spaces/$(w);
+        return expired(get(head).data) && !existsAfter(head)
+          && request.resource.data.keys().hasOnly(['rev']) && request.resource.data.rev == get(head).data.rev;
+      }
+      allow get: if permitted(g,w);
+      allow create: if permitted(g,w) && retiring();
+    }
+    match /groups/{g}/spaces/{w} {
+      allow get: if permitted(g,w);
+      allow list: if full(g);
+      function validHead() {
+        let data = request.resource.data;
+        return w.matches('[a-f0-9-]{36}') && data.keys().hasOnly(['rev','title','manifest','original','deletedAt'])
+          && data.title is string && data.title.size() > 0 && data.title.size() <= 150
+          && ((!('deletedAt' in data) && !('original' in data) && data.title.size()<=120)
+            || ('deletedAt' in data && data.deletedAt == request.time && data.original is string
+              && data.original.size()>0 && data.original.size()<=120 && data.title.matches('.*[.]deleted[.][0-9]{4}-[0-9]{2}-[0-9]{2}')
+              && data.title == data.original + '.deleted.' + data.title[data.title.size()-10:data.title.size()]))
+          && data.rev is int && data.manifest is string && data.manifest.size() <= 60000;
+      }
+      allow create: if full(g) && validHead() && request.resource.data.rev == 1
+        && !exists(/databases/$(database)/documents/groups/$(g)/expired/$(w));
+      allow update: if permitted(g,w) && validHead() && request.resource.data.rev == resource.data.rev + 1
+        && (!('deletedAt' in resource.data) || (!expired(resource.data) && !('deletedAt' in request.resource.data)
+          && request.resource.data.title==resource.data.original && request.resource.data.manifest==resource.data.manifest));
+      allow delete: if permitted(g,w) && expired(resource.data)
+        && existsAfter(/databases/$(database)/documents/groups/$(g)/expired/$(w));
+      match /blocks/{block} {
+        allow get: if permitted(g,w);
+        function validCommit() {
+          let head = /databases/$(database)/documents/groups/$(g)/spaces/$(w);
+          return block.matches('[0-9]{1,2}-[0-9]{1,3}') && existsAfter(head)
+            && (!exists(head) || !('deletedAt' in get(head).data))
+            && getAfter(head).data.rev == (exists(head) ? get(head).data.rev + 1 : 1);
+        }
+        function retiring() {
+          let head = /databases/$(database)/documents/groups/$(g)/spaces/$(w);
+          return expired(get(head).data) && !existsAfter(head);
+        }
+        allow create, update: if permitted(g,w) && validCommit()
+          && request.resource.data.keys().hasOnly(['body']) && request.resource.data.body is bytes
+          && request.resource.data.body.size() <= 393216;
+        allow delete: if permitted(g,w) && (validCommit() || retiring());
+      }
+    }
+  }
+}

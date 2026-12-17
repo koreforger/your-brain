@@ -1,0 +1,161 @@
+# Your Brain
+
+An offline-first Markdown workspace for Windows with a native Android companion and optional Firebase sync.
+[Product specification](Your_Brain_Product_and_Technical_Specification.md)
+
+## Windows release 1.6.1
+
+Keyboard shortcuts and workspace sync each have one button in the title bar. The thought list now uses the full height of the workspace.
+
+Local 64-bit Windows releases are kept in `release/1.6.1` outside Git. Run **Your Brain.exe** directly, or close it and use **Your Brain Setup.exe** for a per-user installation. Both use the same local database. The standalone executable requires Microsoft Edge WebView2. The installer can download WebView2 when it is missing. These local builds are unsigned.
+
+The app restores its window size, position and maximised state. Launching a second copy brings the running window forward.
+
+**Update all linked devices to 1.6.0 before using workspace deletion or recovery.** Existing links carry forward. If you run your own Firebase project, publish the included Firestore rules before using these features.
+
+## Manage workspaces
+
+On Windows press **CTRL+SHIFT+K**, select a workspace with the arrows and press **F2** to rename or **Delete** to review and confirm deletion. On Android tap the workspace name, then **•••**. Choose **Recently deleted → Restore** to bring a workspace back. To recover a workspace that is only in the cloud, open **Cloud** on Windows or **Sync → Open from cloud** on Android.
+
+Renaming or deleting a linked workspace takes effect on other linked devices when they sync. A local workspace stays on its device. The cloud retains deleted content for 30 days from server acceptance under `Name.deleted.YYYY-MM-DD`. A later sync or cloud listing clears expired content and keeps a small ID and revision record to prevent stale uploads. No scheduled cleanup runs. Use a separate backup for long-term retention.
+
+Your Brain takes a local SQLite snapshot before upgrading a previous database. With version 1.3.x, look for `before-schema-7-*.sqlite3` beside your database in `%LOCALAPPDATA%\app.yourbrain.desktop`. Protect the backup like your notes. Earlier builds cannot open the upgraded database.
+
+## Thought statuses
+
+New thoughts start as **Idea**. Choose the status under any title in the thought list, or use F2 to edit the selected thought. **In progress** means work has started, **On hold** means it is paused and **Done** means it is complete. Reopen changes Done to In progress. A reminder is independent of status.
+
+The list remembers the status filter for each workspace on this device. **Open** includes every status except Done. Select **All statuses** or any single status. Combine the filter with search and flags. Changing a status can move a thought out of the current results. Switch to All statuses to see it again.
+
+Press F1 for the shortcut list. Hold CTRL and press each letter in order, for example CTRL+T+P. In the editor, CTRL+Backspace saves pending edits and returns to the workspace. In search fields it deletes the previous word.
+
+## Optional Firebase Spark sync
+
+Press CTRL+, and choose Workspace sync & devices to connect one computer with a device token. Choose Publish on one computer and Cloud → Download on each additional computer. Every workspace remains local until you opt in. See the [setup and key guide](Firebase-setup.md) and [offline-first design](Offline-first-sync.md).
+
+A linked workspace becomes eligible ten minutes after its first unsynced edit. Each automatic check observes the ten-minute interval since the previous attempt. A clean workspace checks only on opening or foreground resume. **Sync now** targets the active workspace and **Sync all linked workspaces** covers unpaused links. Saved edits remain queued offline. Keep Windows running or minimised for background delivery.
+
+The [Android app](android-proof/README.md) shares the Rust library in `src-tauri/core`. Existing full-access devices can invite new devices without an admin key on the phone.
+
+## Windows proxy and offline use
+
+Open **Workspace sync → Proxy settings** on the title bar, including before you pair. Choose **Use Windows settings** (default), **Manual proxy** (for example, `proxy.example.com:8080` or `https://proxy.example.com:8443`), or **No proxy**. Use **Test connection** to try a choice without saving. **Save** applies it to this PC and rechecks the connection. No Windows or browser setting changes. The choice stays in `sync-proxy.json` beside the local database.
+
+Windows resolves a route for each service, including system automatic configuration and bypass rules. [Edge normally uses the same system settings](https://learn.microsoft.com/en-us/deployedge/edge-learnmore-cmdline-options-proxy-settings). Edge-only policies, extensions and browser login sessions do not transfer. The app uses the first supported HTTP or HTTPS proxy returned for each service. It does not switch to direct access if that proxy fails. Proxy passwords, NTLM and Kerberos negotiation are unsupported. Ask IT for an approved route if the proxy requires authentication.
+
+Paired PCs check reachability in the background on startup. Unpaired PCs wait until you open Workspace sync. The check uses anonymous HTTPS requests to `identitytoolkit.googleapis.com`, `securetoken.googleapis.com` and `firestore.googleapis.com`. It sends no notes or tokens and does not test your workspace permissions.
+
+If a check fails, keep writing. Remote actions remain disabled until the check succeeds. Open the offline indicator for **Retry** or **Proxy settings**. Paired PCs retry after 30 seconds, then every ten minutes while offline. Returning to the app or a network change can trigger another check. Saved changes stay local and retain their sync schedule.
+
+## Using Your Brain
+
+The shell creates `your-brain` on first launch. Click the workspace name in the title bar to switch or add workspaces. A new thought opens directly in its own raw Markdown document, `Notes.md`. Each workspace remembers its open thought, selection, and scroll position.
+
+Return to the workspace to see pinned thoughts followed by recently opened thoughts. Drag pinned rows to reorder them or use CTRL+↑ and CTRL+↓ with focus in the list. Use CTRL+SHIFT+A to assign a colour to the selection, clear an override, or choose the app default. Use the arrow keys and Enter in the colour grid. Click once to select a thought and double-click to write. Switch between Dependencies and Details for the graph or the rendered Markdown excerpt. Search looks for word prefixes in titles, descriptions, document names and Markdown. A partial title also works. Duplicate titles have short IDs. Both the list and the switcher search only the active workspace.
+
+Right-click a thought and choose Edit thought, or use Edit in Details, to rename it, add a searchable description, change its status, or manage flags. Flag names can be reused within the workspace. Mark done hides a thought in the Open view. Choose All statuses or Done to see it and choose Reopen. The list remembers this preference per workspace. To delete permanently, choose the trash icon in Edit and confirm. This removes all owned documents and their references. Related thoughts and dependencies keep their own documents.
+
+Click the bell beside a thought or press **CTRL+T+M** on the selected or open thought. Pick a local date and time, add an optional message and press Enter to save. Tomorrow and Next week select 09:00 one or seven days ahead. Each thought has one reminder. To change or remove it, reopen the bell.
+
+A grey bell is ready to use. A filled bell means a reminder is set. Its ring shrinks during the final 24 hours. An amber bell means the reminder has arrived. **Ctrl+Shift+M** focuses the alert. Use the arrows on the alert to browse multiple reminders. You can open the thought, snooze for ten minutes, choose another date and time or dismiss the reminder.
+
+Your Brain checks every workspace while running, including when minimised. Missed reminders appear on reopening. Windows notifications depend on installation and system settings. The in-app alert also works in the standalone build.
+
+### Relationships
+
+- **Dependencies** describe implementation order. Select a thought, choose Add dependency, and pick what it needs. An arrow from A to B means that A depends on B. The chooser lists both outgoing and incoming links. It disables choices that would close a cycle. Right-click a connection to remove it.
+- **Graph navigation** uses drag to pan and the wheel to zoom. Click a node to write. Right-click it or use its menu to manage links or focus that branch. Fit graph displays the neighborhood. The percentage control centers the focus at 100%. Completed thoughts that link active thoughts stay visible. Show completed reveals other completed branches.
+- **Relevant thoughts** provide background. Open Details → Relevant thoughts, or right-click the document title in the editor. Add a thought and optionally explain why it matters. Open the linked thought by clicking its title, use the pencil to change the reason, or unlink it. Each direction is independent. Background links may be reciprocal and never appear as dependency arrows. Shift+right-click in the editor retains the system context menu.
+
+### Writing with references
+
+In raw Markdown, Ctrl+F opens Find in the focused panel. Enter and Shift+Enter move between matches. Toggle Aa for case sensitivity. Expand the chevron to replace one match or all matches in that document. Esc closes the search bar. Ctrl+Z undoes a replacement.
+
+- Click a document title to switch documents or right-click for the panel menu. The primary panel always shows a document owned by the current thought. **New document** creates a Markdown document in that thought. You can choose to open it beside the current document or replace the panel.
+- **Add reference** opens an existing document in another panel, up to four panels total. The picker searches document and thought names within the workspace, including completed thoughts. The owning thought appears next to each reference title. Editing or renaming a reference updates the original. Opening a reference leaves relationships unchanged.
+- **Switch document** (Ctrl+O) starts with the documents owned by the current thought. Type a name and press Enter to replace the current panel, even with four panels open. Selecting an open document focuses it.
+- **Close panel** (Ctrl+W) keeps the document. Closing the last panel returns to the workspace. If only external references would remain, choose another primary document or return home.
+- **Delete document** (Ctrl+Shift+Delete) requires confirmation. Delete from the owning thought, including from the document picker. If it was the last document, a blank Notes.md takes its place. Each document can appear once per layout.
+- Two documents sit side by side. With three, the primary document spans the top. Four documents fill a grid. Drag a divider or focus it and press an arrow key. Double-click the divider or press Enter to centre it. Adding or closing a panel resets the proportions. Double-click a document title to maximise or restore the panel.
+- **Preview** renders Markdown locally in a read-only view. Raw HTML displays as text. Links show their destination on hover and images display their alternative text. Each thought remembers its open documents, dividers, modes, selections and separate scroll positions for raw text and preview.
+
+### Export for AI
+
+Right-click a thought in the list, a dependency node, or a document title and choose **Export thought**. The editor exports the current thought even when a reference has focus. You can also use the Details view. The preview lists all included thoughts and their document counts. Choose a parent folder to create a folder named after the primary thought.
+
+- Start with `_context.md`. It links to all included thoughts and their documents. Each thought has a separate `_thought.md` with its status, flags, outgoing relationships and reasons.
+- The snapshot includes all documents owned by the primary thought, its direct dependencies and its direct relevant thoughts, including completed ones. A thought with both roles appears once. Deeper links are identified as outside the export. Opening a panel alone never adds it to the export.
+- Markdown bodies are preserved exactly. The generated indexes use relative links and IDs. Exported names are made safe for Windows and duplicate names receive distinguishing suffixes. Existing links typed into a note are left as written.
+- **Keep both** creates a numbered folder. **Replace** is offered only for an existing export of the same thought. It keeps the entire previous folder as a sibling backup. No files are sent to an AI service.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+N | Create a thought |
+| Ctrl+K | Search and switch thoughts |
+| Ctrl+F | Search thoughts in the workspace or find text in the active raw Markdown panel |
+| F3 / Shift+F3 | Find the next or previous match in Markdown |
+| Up / Down, Enter | Select a thought and open it |
+| F2 | Edit the selected thought or rename the active document |
+| CTRL+SHIFT+Y | Sync the current workspace now |
+| Ctrl+Alt+Z | Bring the running app forward |
+| Shift+F10 | Actions for the thought or document |
+| CTRL+T+S | Change status of the selected or open thought |
+| CTRL+T+P, CTRL+↑ / ↓ | Toggle pin, reorder pinned thoughts |
+| CTRL+T+M, Ctrl+Shift+M | Set a reminder, focus a due reminder |
+| Ctrl+O, Ctrl+W | Switch document, close panel |
+| Ctrl+1–4, Ctrl+Tab / Ctrl+Shift+Tab | Focus by number, next or previous panel |
+| Ctrl+Shift+Delete | Confirm deletion of the selected thought or document |
+| CTRL+D+D | Insert local date, colon and newline |
+| CTRL+D+T | Insert local date and time to the second, colon and newline |
+| F11 | Maximise or restore panel |
+| CTRL+Backspace | Return to the workspace from the editor |
+| CTRL+SHIFT+B | Open beside or switch at four panels |
+| Ctrl+Shift+D | Create a Markdown document |
+| Ctrl+Shift+P | Toggle raw Markdown and preview for the active panel |
+| Ctrl+Shift+E | Export the selected or open thought |
+| Ctrl+Shift+L | Manage relevant thoughts in the editor |
+| Ctrl+S | Flush pending edits immediately |
+| Ctrl+Shift+N | New workspace |
+| Ctrl+Shift+K | Switch workspace |
+| CTRL+, | Application settings and sync configuration |
+| CTRL+SHIFT+A | Appearance |
+| F1 | Show keyboard shortcuts |
+| Esc | Dismiss a dialog or restore a maximised panel |
+
+## Run on Windows
+
+Requires Node.js 24, npm, stable Rust for MSVC, the Visual Studio C++ build tools with a Windows SDK, and WebView2. Run from the project directory in PowerShell.
+
+```powershell
+npm.cmd ci
+npm.cmd run desktop
+```
+
+Use the desktop command for development. The frontend requires Tauri's native bridge. The Vite server alone does not provide database or window controls.
+
+| Command | Purpose |
+| --- | --- |
+| `npm.cmd test` | Run Rust tests against temporary databases and Node tests for graph selection |
+| `npm.cmd run build` | Type-check Vue and build the frontend |
+| `npm.cmd run release` | Build the Windows executable at `src-tauri\target\release\your-brain.exe` |
+| `npm.cmd run package:windows` | Build the executable and a current-user installer in `src-tauri\target\release\bundle\nsis` |
+
+Close the running release executable before rebuilding it on Windows.
+
+## Data and architecture
+
+The database lives at `%LOCALAPPDATA%\app.yourbrain.desktop\your-brain.sqlite3`. Development and release builds use the same database. Thought colours, reminder schedules and pins are stored in SQLite. The default colour preference is saved separately in WebView local storage.
+
+- `src/` holds the Vue interface. `workspaces.ts` exposes a workspace snapshot. `WritingDesk.vue` coordinates panel changes and flushes. Each `NoteEditor.vue` owns a CodeMirror view and an independent preview. `autosave.ts` serializes writes and holds dirty state until the backend acknowledges the latest change.
+- The editor saves after 400 ms of inactivity or after 3 seconds of continuous input, and flushes on blur, navigation, and normal window close. An interrupted process or power loss can lose unacknowledged input. SQLite checks the expected document revision before saving text. Position-only changes skip the Markdown and search indexes. In a conflict, copy the unsaved text before discarding the buffer.
+- `editor_service.rs` creates the thought, document and primary panel together. Workspace resume records are removed when navigating home and cascade on thought deletion.
+- `layout_service.rs` loads open documents and lists only metadata for the picker. It validates panel changes against the current ordered document IDs in a transaction. Each thought stores its own position and mode for each open document.
+- `thought_service.rs` manages status, flags and permanent deletion. The list and picker share `list_thoughts.sql` for FTS5 prefix search and matching excerpts. The frontend discards stale responses and renders results in batches of 50.
+- `relationship_service.rs` reads titles and links without document content. Each change and its resulting snapshot share a transaction. Vue Flow and Dagre load on demand. `dependencies.ts` walks in both directions from the focus, with up to two active hops and twelve neighboring nodes per direction to keep a busy workspace readable. The link manager and cycle detection still see the full workspace.
+- `export_service.rs` takes a consistent SQLite snapshot after pending edits finish. `export_commands.rs` keeps the snapshot in Rust, opens the native folder picker, and stages the complete directory beside the destination before renaming it into place.
+- `src-tauri/src/tauri_commands.rs` runs storage operations on the blocking pool with a shared, serialized SQLite connection. The workspace service owns transaction boundaries. The repository owns queries and schema initialization.
+- `src-tauri/migrations/` contains ordered SQLite migrations. Append new migrations to the list in `repository.rs`. The schema version and schema changes commit together. Older builds reject newer schemas.
+- UUIDs identify records. The internal integer keys on thoughts and documents keep FTS5 row IDs stable. SQLite updates the search indexes transactionally. Dependency cycles are rejected at insertion. Relevant links may form cycles.
+- Layout geometry is JSON. Panel documents are foreign keys so deleting a document clears references even on other thoughts.
+
+The app bundles Geist Variable and Lucide icons locally. Local workspaces require no online services. Linked workspaces use Firebase when connected.

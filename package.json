@@ -1,0 +1,40 @@
+{
+  "name": "your-brain",
+  "private": true,
+  "version": "1.6.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "tauri": "tauri",
+    "desktop": "tauri dev",
+    "release": "tauri build --no-bundle",
+    "package:windows": "tauri build --bundles nsis",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml && node --test tests/dependencies.test.mjs tests/reminders.test.mjs tests/status.test.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@dagrejs/dagre": "^3.1.5",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@lezer/highlight": "^1.2.5",
+    "@lucide/vue": "^1.91.0",
+    "@tauri-apps/api": "2.13.0",
+    "@xyflow/vue": "^2.1.0",
+    "dompurify": "^3.5.1",
+    "markdown-it": "^15.0.3",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/markdown-it": "^14.2.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "typescript": "~5.9",
+    "vite": "^8.4.3",
+    "vue-tsc": "^3.4.1"
+  }
+}

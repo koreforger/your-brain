@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application' version '8.5.2'
+    id 'org.jetbrains.kotlin.android' version '2.0.21'
+}
+android {
+    namespace 'app.yourbrain.proof'
+    compileSdk 35
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'app.yourbrain.mobile'
+        minSdk 26
+        targetSdk 35
+        versionCode 160
+        versionName '1.6.0'
+        manifestPlaceholders = [appTitle:"Your Brain"]
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    signingConfigs {
+        if (System.getenv('YB_SIGN_STORE')) {
+            privateRelease {
+                storeFile file(System.getenv('YB_SIGN_STORE'))
+                storePassword System.getenv('YB_SIGN_PASS')
+                keyAlias 'your-brain'
+                keyPassword System.getenv('YB_SIGN_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv('YB_SIGN_STORE')) signingConfig signingConfigs.privateRelease
+        }
+        debug {
+            applicationIdSuffix '.debug'
+            manifestPlaceholders = [appTitle:"Your Brain Test"]
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    packaging { jniLibs { useLegacyPackaging = true } }
+}
+dependencies {
+    implementation 'androidx.work:work-runtime:2.9.1'
+    implementation 'io.noties.markwon:core:4.6.2'
+}
