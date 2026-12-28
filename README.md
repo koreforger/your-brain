@@ -14,7 +14,11 @@ I'm not building the iphone app - so if you want one - volunteer.
 An offline-first Markdown workspace for Windows with a native Android companion and optional Firebase sync.
 [Product specification](Your_Brain_Product_and_Technical_Specification.md)
 
-## Windows release 1.8.0
+## Windows release 1.9.0
+
+Use **Convert…** in the editor toolbar, or hold Ctrl and press T then ↓, to move a thought's files into another thought in the same workspace. Review the destination before confirming. The original thought is removed; any thought-only properties and relationships are archived in an additional Markdown document and stop being active. Ctrl+T then ↑ promotes the focused document into a new thought. Pending edits save first and source changes block a stale review. See [1.9.0 release notes](Release-1.9.0.md) for details.
+
+**Alt+F4** now saves and closes the focused document panel. After every panel is closed, press it again to return to the workspace. Files are retained. The window's X button still quits. Download the combined Windows/Android package from [GitHub Releases](https://github.com/koreforger/your-brain/releases/latest).
 
 The new **AI** button in the file toolbar rewrites the focused document through OpenRouter, with other open documents as context. Compare the proposal with the original before accepting. Configure the key, free Gemma model and default prompt under **Application Settings → AI rewriting**.
 

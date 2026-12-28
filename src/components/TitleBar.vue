@@ -4,7 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Minus, Square, X, Copy, Settings2, Keyboard, Cloud, CloudAlert } from '@lucide/vue'
 
 defineProps<{ cloudLabel: string; dailyVisible: boolean }>()
-defineEmits<{ appearance: []; keys: []; cloud: []; today: [] }>()
+defineEmits<{ appearance: []; keys: []; cloud: []; today: []; quit: [] }>()
 const desktop = getCurrentWindow()
 const maximized = ref(false)
 let stop: (() => void) | undefined
@@ -46,7 +46,7 @@ onUnmounted(() => {
       <Copy v-if="maximized" :size="13" style="transform: scaleX(-1)" />
       <Square v-else :size="12" />
     </button>
-    <button class="window close" title="Close" aria-label="Close" @click="desktop.close()"><X :size="16" /></button>
+    <button class="window close" title="Quit Your Brain" aria-label="Quit Your Brain" @click="$emit('quit')"><X :size="16" /></button>
   </header>
 </template>
 

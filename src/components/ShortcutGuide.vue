@@ -4,13 +4,13 @@ const groups = {
   Thoughts: [
     ['New thought','CTRL+N'],['Switch thought','CTRL+K'],['Search','CTRL+F'],['Select thought','↑ / ↓'],['Open selected thought','Enter'],
     ['Pin or unpin','CTRL+T+P'],['Move a pinned thought','CTRL+↑ / ↓'],['Change status','CTRL+T+S'],['Set or edit reminder','CTRL+T+M'],
-    ['Focus a due reminder','CTRL+SHIFT+M'],['Edit details','F2'],['Delete thought','CTRL+SHIFT+Del'],['Export thought','CTRL+SHIFT+E']
+    ['Focus a due reminder','CTRL+SHIFT+M'],['Edit details','F2'],['Delete thought','CTRL+SHIFT+Del'],['Export thought','CTRL+SHIFT+E'],['Move thought into another','CTRL+T+↓']
   ],
   Editor: [
     ['Return to workspace','CTRL+Backspace'],['Save all open documents','CTRL+S'],['Find and replace','CTRL+F'],['Next / previous match','F3 / SHIFT+F3'],
     ['Insert date','CTRL+D+D'],['Insert timestamp','CTRL+D+T'],['Edit / preview','CTRL+SHIFT+P'],['New document','CTRL+N / CTRL+SHIFT+D'],
     ['Switch document','CTRL+O'],['Open beside','CTRL+SHIFT+B'],['Close panel','CTRL+W'],['Focus panel','CTRL+ALT+1–4'],['Next panel','CTRL+Tab'],
-    ['Previous panel','CTRL+SHIFT+Tab'],['Maximise / restore','F11'],['Rename document','F2'],['Delete document','CTRL+SHIFT+Del'],['Relevant thoughts','CTRL+SHIFT+L']
+    ['Previous panel','CTRL+SHIFT+Tab'],['Maximise / restore','F11'],['Rename document','F2'],['Delete document','CTRL+SHIFT+Del'],['Relevant thoughts','CTRL+SHIFT+L'],['Document to new thought','CTRL+T+↑'],['Close focused document, then thought','ALT+F4']
   ],
   App: [
     ['Daily checklist','CTRL+ALT+P'],['Switch workspace by number','CTRL+1–9'],['Workspaces','CTRL+SHIFT+K'],['New workspace','CTRL+SHIFT+N'],['Rename in Workspaces','F2'],['Delete in Workspaces','Delete'],

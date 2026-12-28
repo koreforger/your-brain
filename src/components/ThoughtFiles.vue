@@ -6,7 +6,9 @@ import type { EditorSession } from '../workspaces'
 import { message } from '../thoughts'
 
 const props = defineProps<{ session: EditorSession; busy: boolean; activeTitle?: string }>()
-const emit = defineEmits<{ open: [id: string]; create: []; export: []; save: [id: string]; ai: [] }>()
+const emit = defineEmits<{ open: [id: string]; create: []; export: []; save: [id: string]; ai: []; demote: []; promote: [] }>()
+const conversions=ref<HTMLDetailsElement>()
+function conversion(action:'demote'|'promote') { if(conversions.value)conversions.value.open=false;if(action==='demote')emit('demote');else emit('promote') }
 const files = ref<{id:string; title:string; ownerId:string}[]>([])
 const error = ref('')
 async function load() {
@@ -28,7 +30,11 @@ watch(() => props.session, load)
       </div>
       <button v-if="error" class="problem" @click="load">{{ error }} · Retry</button>
     </div>
-    <button class="ai" :disabled="busy" :title="'AI rewrite: ' + activeTitle + ' · Other open documents provide context'" @click="emit('ai')"><Sparkles :size="13" />AI</button>
+    <details ref="conversions" class="conversions"><summary>Convert…</summary><div>
+      <button :disabled="busy" title="Hold Ctrl, press T then Down" @click="conversion('demote')">Thought into another thought · Ctrl+T+↓</button>
+      <button :disabled="busy || !session.panels.length" title="Hold Ctrl, press T then Up" @click="conversion('promote')">Document to new thought · Ctrl+T+↑</button>
+    </div></details>
+    <button class="ai" :disabled="busy || !session.panels.length" :title="'AI rewrite: ' + activeTitle + ' · Other open documents provide context'" @click="emit('ai')"><Sparkles :size="13" />AI</button>
     <button :disabled="busy" title="New file (Ctrl+N)" @click="emit('create')">+ New file</button>
     <button :disabled="busy" title="Export this thought and its direct relationships as Markdown" @click="emit('export')">Export thought…</button>
   </div>
@@ -44,4 +50,5 @@ button { color:#b8c5e5; padding:5px 7px; white-space:nowrap; }
 button:hover { background:#ffffff0c; color:var(--accent); }
 .ai { color:var(--accent); border:1px solid #a6b7ff38; border-radius:7px; gap:5px; }
 .save { border-left:1px solid #ffffff12; border-radius:0 6px 6px 0; }
+.conversions {position:relative;flex:none}.conversions summary{cursor:pointer;white-space:nowrap;padding:5px}.conversions>div{position:absolute;right:0;top:100%;z-index:8;background:#191d2c;border:1px solid #ffffff24;border-radius:10px;padding:8px;box-shadow:0 10px 30px #0008}.conversions button{display:block;text-align:left;font-size:12px}
 </style>

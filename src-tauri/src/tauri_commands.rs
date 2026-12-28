@@ -91,6 +91,16 @@ pub async fn leave_thought(app: AppHandle, workspace: String) -> Result<Workspac
 }
 
 #[tauri::command]
+pub async fn prepare_conversion(app: AppHandle, workspace: String, source: String, document: Option<String>) -> Result<your_brain_core::conversion_service::Plan> {
+    with_db(app, move |db| your_brain_core::conversion_service::prepare(db,&workspace,&source,document.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn convert_thought_document(app: AppHandle, workspace: String, source: String, document: Option<String>, target: Option<String>, title: String, stamp: String) -> Result<WorkspaceState> {
+    with_db(app, move |db| your_brain_core::conversion_service::convert(db,&workspace,&source,document.as_deref(),target.as_deref(),&title,&stamp)).await
+}
+
+#[tauri::command]
 pub async fn list_thoughts(
     app: AppHandle,
     workspace: String,

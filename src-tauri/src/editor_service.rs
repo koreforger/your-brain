@@ -38,9 +38,12 @@ pub fn open(db: &mut Connection, workspace: &str, thought: Option<&str>) -> Resu
     )
 }
 
-fn navigate(tx: Transaction<'_>, workspace: &str, thought: Option<&str>) -> Result<WorkspaceState> {
+pub(crate) fn navigate(tx: Transaction<'_>, workspace: &str, thought: Option<&str>) -> Result<WorkspaceState> {
     repository::activate(&tx, workspace)?;
     if let Some(id) = thought {
+        tx.execute("INSERT INTO layout_panels(thought_id,slot,document_id)
+          SELECT ?1,0,d.id FROM documents d WHERE d.thought_id=?1
+          AND NOT EXISTS(SELECT 1 FROM layout_panels WHERE thought_id=?1) ORDER BY d.search_id LIMIT 1",[id])?;
         let changed = tx.execute(
             "UPDATE thoughts SET last_opened_at = max(CAST(unixepoch('subsec') * 1000 AS INTEGER),
                coalesce((SELECT max(last_opened_at)+1 FROM thoughts WHERE workspace_id=?1),0))

@@ -20,7 +20,7 @@ import brain from '../assets/neural.png'
 const DependencyGraph = defineAsyncComponent(() => import('./DependencyGraph.vue'))
 
 const props = defineProps<{ workspace: string; showCompleted: boolean; busy: boolean; remove: (id: string) => Promise<void> }>()
-const emit = defineEmits<{ selected: [item?: Target]; refresh: []; remind: [item: Target]; appearance: []; export: [id: string]; create: []; open: [id: string]; visibility: [show: boolean] }>()
+const emit = defineEmits<{ selected: [item?: Target]; refresh: []; remind: [item: Target]; appearance: []; export: [id: string]; demote: [id:string]; create: []; open: [id: string]; visibility: [show: boolean] }>()
 const { query, results, problem, loading, duplicates, reload } = useThoughts(props.workspace, true)
 const storageKey = 'status-filter:' + props.workspace
 const filter = ref<StatusFilter>(initialFilter(localStorage.getItem(storageKey), props.showCompleted))
@@ -430,6 +430,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
       <button role="menuitem" @click="dialog = { kind: 'relevants', owner: menu.item.id }"><Link2 /> Relevant thoughts</button>
       <hr />
       <button role="menuitem" @click="emit('export', menu.item.id)"><Download /> Export thought…</button>
+      <button role="menuitem" @click="emit('demote',menu.item.id);menu=undefined"><FileText /> Convert into another thought… <small>Ctrl+T+↓</small></button>
       <button role="menuitem" class="trash" @click="edit(menu.item,true)"><Trash2 /> Delete thought…</button>
     </ContextMenu>
     <RelationshipDialog v-if="dialog" v-bind="dialog" :workspace="workspace" :initial="relationships"

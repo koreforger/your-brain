@@ -25,6 +25,7 @@ pub enum PanelChange {
     Rename { title: String },
     Delete { id: String },
     Close,
+    Dismiss,
 }
 
 pub fn resume(db: &Connection) -> Result<Option<EditorSession>> {
@@ -81,12 +82,6 @@ pub fn resume(db: &Connection) -> Result<Option<EditorSession>> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    if !panels.first().is_some_and(|p| p.owner_id == thought_id) {
-        return Err(AppError::new(
-            "missing",
-            "This thought has no primary document.",
-        ));
-    }
     Ok(Some(EditorSession {
         thought_id,
         title,
@@ -153,7 +148,7 @@ fn verify(db: &Connection, thought: &str, expected: &[String]) -> Result<Vec<i64
         }
         slots.push(row.get(0)?);
     }
-    if slots.len() != expected.len() || slots.first() != Some(&0) {
+    if slots.len() != expected.len() || (!slots.is_empty() && slots.first() != Some(&0)) {
         return Err(stale());
     }
     Ok(slots)
@@ -281,6 +276,26 @@ pub fn change(
                     "DELETE FROM layout_panels WHERE thought_id=?1 AND document_id=?2",
                     [thought, id],
                 )?;
+            }
+            None
+        }
+        PanelChange::Dismiss => {
+            let id = expected.get(slot).ok_or_else(stale)?;
+            tx.execute("DELETE FROM layout_panels WHERE thought_id=?1 AND document_id=?2",[thought,id])?;
+            let mut remaining=slots.iter().enumerate().filter(|(i,_)|*i!=slot).map(|(_,n)|*n).collect::<Vec<_>>();
+            // Promote an already-open owned document when possible, without opening another file.
+            if slot==0 {
+                let owned:Option<i64>=tx.query_row("SELECT p.slot FROM layout_panels p JOIN documents d ON d.id=p.document_id WHERE p.thought_id=?1 AND d.thought_id=?1 ORDER BY p.slot LIMIT 1",[thought],|r|r.get(0)).optional()?;
+                if let Some(n)=owned { remaining.retain(|s|*s!=n);remaining.insert(0,n); }
+            }
+            // Delete and reinsert to avoid composite-key collisions while reordering.
+            let mut rows=Vec::new();
+            for n in remaining {
+                rows.push(tx.query_row("SELECT document_id,cursor,anchor,scroll_top,scroll_left,scroll_from,scroll_offset,mode,preview_top,preview_left FROM layout_panels WHERE thought_id=?1 AND slot=?2",params![thought,n],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,f64>(3)?,r.get::<_,f64>(4)?,r.get::<_,i64>(5)?,r.get::<_,f64>(6)?,r.get::<_,String>(7)?,r.get::<_,f64>(8)?,r.get::<_,f64>(9)?)))?);
+            }
+            tx.execute("DELETE FROM layout_panels WHERE thought_id=?1",[thought])?;
+            for (i,r) in rows.iter().enumerate() {
+                tx.execute("INSERT INTO layout_panels(thought_id,slot,document_id,cursor,anchor,scroll_top,scroll_left,scroll_from,scroll_offset,mode,preview_top,preview_left) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![thought,i as i64,r.0,r.1,r.2,r.3,r.4,r.5,r.6,r.7,r.8,r.9])?;
             }
             None
         }

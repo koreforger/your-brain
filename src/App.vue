@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { ChevronDown, ChevronRight, CircleAlert, FileText, GitFork, Lightbulb, Plus, RefreshCw, Search } from '@lucide/vue'
 import AiSettings from './components/AiSettings.vue'
+import ConversionDialog from './components/ConversionDialog.vue'
 import WorkspaceSettings from './components/WorkspaceSettings.vue'
 import DailyChecklist from './components/DailyChecklist.vue'
 import ShortcutGuide from './components/ShortcutGuide.vue'
@@ -47,7 +48,7 @@ type Panel = keyof typeof titles
 const panel = ref<Panel>()
 const name = ref('')
 const input = ref<HTMLInputElement>()
-const { state, active, load, switchTo, create, pending, error, newThought, openThought, leaveThought, deleteThought, changePanel } = useWorkspaces()
+const { state, active, load, switchTo, create, pending, error, newThought, openThought, leaveThought, deleteThought, changePanel, convert } = useWorkspaces()
 const editor = ref<InstanceType<typeof WritingDesk>>()
 const checklist = ref<InstanceType<typeof DailyChecklist>>()
 const dailyVisible = ref(false)
@@ -67,6 +68,42 @@ const exportId = ref('')
 const exporting = ref(false)
 const busy = computed(() => exporting.value || pending.value || navigating.value || !!editor.value?.working || !!checklist.value?.working)
 const dataVersion = ref(0)
+const conversion=ref<{source:string;document?:string}>()
+const conversionError=ref('')
+async function startConversion(promote=false,source?:string){
+  if(busy.value || conversion.value || !state.value || (!target.value && !source))return
+  const doc=promote ? editor.value?.focusedDocument() : undefined
+  if(promote && !doc)return
+  navigating.value=true
+  try{
+    if(editor.value && !await editor.value.flush())return
+    conversionError.value=''
+    conversion.value={source:doc?.ownerId ?? source ?? target.value!.id,document:doc?.documentId}
+  }finally{navigating.value=false}
+}
+async function finishConversion(args:Record<string,unknown>){
+  if(busy.value)return
+  if(await convert(args)){
+    conversion.value=undefined;dataVersion.value++
+    await refresh();await nextTick();restoreFocus()
+  }else{conversionError.value=error.value;error.value=''}
+}
+let lastContextClose=0
+async function closeContext(){
+  if(performance.now()-lastContextClose<250 || busy.value)return
+  lastContextClose=performance.now()
+  if(conversion.value){conversion.value=undefined;await nextTick();restoreFocus();return}
+  if(panel.value){dismiss();return}
+  if(note.value)await editor.value?.closeFocused()
+}
+async function quit(){
+  if(busy.value)return
+  navigating.value=true
+  try{
+    if(editor.value && !await editor.value.flush())return
+    await getCurrentWindow().destroy()
+  }finally{navigating.value=false}
+}
 const { cloud, remotes, operation, problem: syncProblem, label: cloudLabel, run: sync, connection, connectionError, verify } = useCloud(
   () => state.value?.activeId,
   () => !busy.value && (panel.value === 'sync' || (!panel.value && !document.querySelector('dialog[open]'))),
@@ -250,11 +287,13 @@ function chord(event: KeyboardEvent) {
     if (code === 'KeyP') void togglePin()
     else if (code === 'KeyS') void show('status')
     else if (code === 'KeyM') remind()
+    else if (code === 'ArrowDown') void startConversion()
+    else if (code === 'ArrowUp' && note.value) void startConversion(true)
     else return false
     return true
   }
   if (code === 'KeyT' && target.value || code === 'KeyD' && raw) {
-    hint(code === 'KeyT' ? 'CTRL+T    ·    P Pin    ·    S Status    ·    M Reminder' : 'CTRL+D    ·    D Date    ·    T Timestamp')
+    hint(code === 'KeyT' ? 'CTRL+T    ·    P Pin    ·    S Status    ·    M Reminder    ·    ↓ Move thought    ·    ↑ Promote document' : 'CTRL+D    ·    D Date    ·    T Timestamp')
     prefix.value = code
     owner = event.target
     started = performance.now()
@@ -264,6 +303,11 @@ function chord(event: KeyboardEvent) {
 }
 
 function shortcut(event: KeyboardEvent) {
+  if(event.altKey && !event.ctrlKey && !event.shiftKey && event.key==='F4' && note.value){
+    event.preventDefault();event.stopImmediatePropagation()
+    if(!event.repeat)void closeContext()
+    return
+  }
   if (event.defaultPrevented || event.metaKey || event.isComposing || panel.value || busy.value || document.querySelector('dialog[open]')) {
     cancelChord()
     return
@@ -350,12 +394,9 @@ function shortcut(event: KeyboardEvent) {
 let stopClose: (() => void) | undefined
 async function initialize() {
   stopClose ??= await getCurrentWindow().onCloseRequested(async event => {
-    if (busy.value) return event.preventDefault()
-    navigating.value = true
-    if (editor.value && !await editor.value.flush()) {
+    if(busy.value || note.value || panel.value || conversion.value || document.querySelector('dialog[open]')){
       event.preventDefault()
-      navigating.value = false
-      dismiss()
+      await closeContext()
     }
   }).catch(() => {
     error.value = 'Could not enable safe closing. Please retry.'
@@ -393,7 +434,7 @@ onUnmounted(() => {
 
 <template>
   <div class="shell" :style="colours(target?.id)">
-    <TitleBar :cloud-label="cloudLabel" :daily-visible="dailyVisible" @cloud="show('sync')" @keys="show('keys')" @appearance="show('settings')" @today="toggleDaily">
+    <TitleBar :cloud-label="cloudLabel" :daily-visible="dailyVisible" @cloud="show('sync')" @keys="show('keys')" @appearance="show('settings')" @today="toggleDaily" @quit="quit">
       <div v-if="active" class="crumbs workspace-crumbs">
         <ChevronRight :size="14" />
         <nav class="workspace-list" aria-label="Workspaces">
@@ -406,13 +447,13 @@ onUnmounted(() => {
       </div>
     </TitleBar>
     <DailyChecklist ref="checklist" :visible="dailyVisible" @close="dailyVisible = false; restoreFocus()" />
-    <WritingDesk v-if="note" :key="note.thoughtId + dataVersion" ref="editor" :session="note" :commit="changePanel" :inert="navigating" @remind="remind()" @home="navigate(leaveThought)" @relevants="show('links')" @export="startExport(note.thoughtId)" />
+    <WritingDesk v-if="note" :key="note.thoughtId + dataVersion" ref="editor" :session="note" :commit="changePanel" :inert="navigating" @remind="remind()" @home="navigate(leaveThought)" @relevants="show('links')" @export="startExport(note.thoughtId)" @demote="startConversion()" @promote="startConversion(true)" />
     <main v-else>
       <NeuralSky v-if="!state?.thoughts" />
       <ThoughtManager v-if="state?.thoughts" ref="manager" @selected="selection = $event"
         @remind="remind($event)" @appearance="show('appearance')" @refresh="refresh" :key="state.activeId + dataVersion" :workspace="state.activeId"
         :show-completed="showCompleted" :busy="busy" :remove="removeThought" @export="startExport" @visibility="rememberVisibility"
-        @create="show('thought')" @open="id => navigate(() => openThought(id))" />
+        @create="show('thought')" @open="id => navigate(() => openThought(id))" @demote="id => startConversion(false,id)" />
       <section v-else-if="active && state" class="workspace" aria-labelledby="workspace-title">
         <img class="brain" :src="brain" alt="" draggable="false" />
         <div class="eyebrow">Workspace</div>
@@ -435,6 +476,7 @@ onUnmounted(() => {
       </section>
       <div v-else role="status" class="loading">Opening workspace…</div>
     </main>
+    <ConversionDialog v-if="conversion && state" v-bind="conversion" :workspace="state.activeId" :busy="busy" :failure="conversionError" @convert="finishConversion" @close="conversion=undefined;restoreFocus()" />
     <button v-if="state && error && !panel" class="navigation-error" @click="error = ''">{{ error }} · Dismiss</button>
     <ExportDialog v-if="exportId && state" :id="exportId" :workspace="state.activeId" @working="exporting = $event" @dismiss="endExport" />
     <RelationshipDialog v-if="panel === 'links' && note && state" kind="relevants" :workspace="state.activeId" :owner="note.thoughtId"

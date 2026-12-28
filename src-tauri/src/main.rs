@@ -56,6 +56,8 @@ fn main() {
             tauri_commands::create_workspace,
             tauri_commands::switch_workspace,
             tauri_commands::create_thought,
+            tauri_commands::prepare_conversion,
+            tauri_commands::convert_thought_document,
             tauri_commands::open_thought,
             tauri_commands::leave_thought,
             tauri_commands::list_thoughts,

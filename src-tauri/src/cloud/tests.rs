@@ -25,6 +25,37 @@ fn write(db: &Connection, id: &str, text: &str) {
 }
 
 #[test]
+fn conversions_round_trip_to_existing_sync_peers_and_recover_concurrent_edits() {
+    for promote in [true,false] {
+        let (_dir,mut db,w)=workspace();
+        let a=editor_service::create(&mut db,&w,"A").unwrap().editor.unwrap();
+        let b=editor_service::create(&mut db,&w,"B").unwrap().editor.unwrap();
+        let old=&a.panels[0].document_id;
+        write(&db,old,"Original exact text");
+        let base=Notes::read(&db,&w).unwrap();
+        let plan=crate::conversion_service::prepare(&db,&w,&a.thought_id,if promote{Some(old)}else{None}).unwrap();
+        crate::conversion_service::convert(&mut db,&w,&a.thought_id,if promote{Some(old)}else{None},if promote{None}else{Some(b.thought_id.as_str())},"Promoted",&plan.stamp).unwrap();
+        let converted=Notes::read(&db,&w).unwrap();
+        let (merged,conflicts)=Notes::merge(&base,&converted,&base).unwrap();
+        assert_eq!(conflicts,0);
+        assert_eq!(merged,converted);
+        let (dir2,mut peer,_)=workspace();
+        peer.execute("INSERT INTO workspaces(id,name) VALUES(?1,'Peer')",[&w]).unwrap();
+        base.apply(&peer,&w,&Notes::default()).unwrap();
+        write(&peer,old,"Concurrent remote work");
+        let edited=Notes::read(&peer,&w).unwrap();
+        let (combined,n)=Notes::merge(&base,&converted,&edited).unwrap();
+        assert!(n>0);
+        let tx=peer.transaction().unwrap();
+        combined.apply(&tx,&w,&edited).unwrap();
+        assert_eq!(Notes::read(&tx,&w).unwrap(),combined);
+        assert_eq!(tx.query_row("SELECT count(*) FROM documents WHERE markdown IN ('Original exact text','Concurrent remote work')",[],|r|r.get::<_,i64>(0)).unwrap(),2);
+        tx.commit().unwrap();
+        drop(peer);drop(dir2);
+    }
+}
+
+#[test]
 fn edit_delete_recovery_and_stable_fts() {
     let (_dir, mut db, w) = workspace();
     let t = editor_service::create(&mut db, &w, "Sample")

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Check, Lightbulb, Plus, Search } from '@lucide/vue'
 import { statuses } from '../status'
 import { useRows, useThoughts } from '../thoughts'
@@ -9,15 +9,20 @@ const props = defineProps<{
   showCompleted: boolean
   current?: string
   busy: boolean
+  exclude?: string
+  allowCreate?: boolean
 }>()
 const emit = defineEmits<{ open: [id: string]; create: [title: string] }>()
 const { results, query, loading, completed, duplicates, problem, reload } = useThoughts(props.workspace, props.showCompleted)
-const visible = computed(() => results.value.items)
+const visible = computed(() => results.value.items.filter(item=>item.id!==props.exclude))
+const field=ref<HTMLInputElement>()
+onMounted(()=>field.value?.focus())
 const { rows, more, reveal, reset } = useRows(visible)
 const selected = ref(0)
 let enterPending = false
 watch(query, () => { enterPending = false })
-watch(results, ({ items }) => {
+watch(results, () => {
+  const items=visible.value
   reset()
   selected.value = !query.value && items.length > 1 && items[0]?.id === props.current ? 1 : 0
   if (enterPending) {
@@ -40,14 +45,14 @@ function choose() {
   if (loading.value) { enterPending = true; return }
   const thought = visible.value[selected.value]
   if (thought) emit('open', thought.id)
-  else emit('create', query.value.trim())
+  else if(props.allowCreate!==false)emit('create', query.value.trim())
 }
 </script>
 
 <template>
   <div class="filter">
     <Search :size="16" />
-    <input v-model="query" autofocus aria-label="Search thoughts and documents" placeholder="Find a thought or document…"
+    <input ref="field" v-model="query" autofocus aria-label="Search thoughts and documents" placeholder="Find a thought or document…"
       autocomplete="off" @keydown.down.prevent="step(1)" @keydown.up.prevent="step(-1)"
       @keydown.enter.prevent="!$event.isComposing && choose()" />
   </div>
@@ -65,7 +70,7 @@ function choose() {
       </button>
     </div>
     <p v-else>No matching thoughts.</p>
-    <button class="choice add" :disabled="busy" @click="emit('create', query.trim())"><Plus :size="17" />New thought</button>
+    <button v-if="allowCreate!==false" class="choice add" :disabled="busy" @click="emit('create', query.trim())"><Plus :size="17" />New thought</button>
   </template>
 </template>
 

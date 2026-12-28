@@ -12,7 +12,7 @@ const props = defineProps<{
   session: EditorSession
   commit: (slot: number, change: PanelChange) => Promise<void>
 }>()
-const emit = defineEmits<{ remind: []; relevants: []; export: []; home: [] }>()
+const emit = defineEmits<{ remind: []; relevants: []; export: []; home: []; demote: []; promote: [] }>()
 type DialogAction = 'add' | 'replace' | 'create' | 'rename' | 'delete'
 type Axis = 'x' | 'y'
 type Panel = InstanceType<typeof NoteEditor>
@@ -23,7 +23,7 @@ function bind(id: string, el: unknown) {
   else panes.delete(id)
 }
 const count = computed(() => props.session.panels.length)
-const active = ref(props.session.panels[0]!.documentId)
+const active = ref(props.session.panels[0]?.documentId ?? '')
 const maximized = ref('')
 const working = ref(false)
 const dialog = ref<{ slot: number; action: DialogAction; closingPrimary?: boolean }>()
@@ -93,7 +93,8 @@ function adjust(e: KeyboardEvent, axis: Axis) {
 }
 
 function focus() {
-  panes.get(active.value)?.focus()
+  if(count.value)panes.get(active.value)?.focus()
+  else desk.value?.querySelector<HTMLElement>('.empty-desk')?.focus()
 }
 async function flush() {
   const ids = props.session.panels.map(p => p.documentId)
@@ -123,7 +124,7 @@ async function change(slot: number, request: PanelChange) {
     if (request.action !== 'rename') maximized.value = ''
     split.value = { x: props.session.splitX, y: props.session.splitY }
     target = request.action === 'delete' && props.session.panels.some(p => p.documentId === target)
-      ? target : (props.session.panels[request.action === 'close' ? 0 : slot] ?? props.session.panels[0]!).documentId
+      ? target : (props.session.panels[request.action === 'close' || request.action === 'dismiss' ? 0 : slot] ?? props.session.panels[0])?.documentId ?? ''
     dialog.value = undefined
   } catch (e) {
     failure.value = message(e)
@@ -146,8 +147,8 @@ async function dismiss() {
 function action(slot: number, command: DialogAction | 'maximize' | 'close' | 'relevants' | 'remind' | 'export') {
   if (working.value || dialog.value || desk.value?.closest('[inert]')) return
   const panel = props.session.panels[slot]
-  if (!panel) return
-  active.value = panel.documentId
+  if (!panel && command !== 'create') return
+  if (panel) active.value = panel.documentId
   if (command === 'maximize') {
     maximized.value = maximized.value ? '' : active.value
     void nextTick(focus)
@@ -212,6 +213,13 @@ async function saveFile(id: string) {
   finally { working.value = false }
 }
 function newFile() { action(0, 'create') }
+function focusedDocument() { return props.session.panels.find(p => p.documentId === active.value) }
+async function closeFocused() {
+  if (working.value || dialog.value || aiDocument.value || document.querySelector('dialog[open]')) return
+  if (!count.value) { emit('home'); return }
+  const slot = props.session.panels.findIndex(p => p.documentId === active.value)
+  await change(Math.max(0,slot), { action: 'dismiss' })
+}
 function stamp(time: boolean) { panes.get(active.value)?.stamp(time) }
 function shortcut(event: KeyboardEvent) {
   if (event.target instanceof Element && event.target.closest('.daily')) return
@@ -282,14 +290,15 @@ onBeforeUnmount(() => {
   observer.disconnect()
   window.removeEventListener('keydown', shortcut, true)
 })
-defineExpose({ flush, focus, working, stamp, newFile })
+defineExpose({ flush, focus, working, stamp, newFile, focusedDocument, closeFocused })
 </script>
 
 <template>
   <div class="writing-area">
-  <ThoughtFiles :session="session" :busy="working" :active-title="session.panels.find(p => p.documentId === active)?.documentTitle" @ai="rewrite" @open="openFile" @create="action(0,'create')" @export="emit('export')" @save="saveFile" />
+  <ThoughtFiles :session="session" :busy="working" :active-title="session.panels.find(p => p.documentId === active)?.documentTitle" @ai="rewrite" @open="openFile" @create="action(0,'create')" @export="emit('export')" @save="saveFile" @demote="emit('demote')" @promote="emit('promote')" />
   <div ref="desk" class="desk" :class="{ columns: count >= 2, rows: count >= 3, three: count === 3 }"
     :style="{ '--x': position.x * 100 + '%', '--y': position.y * 100 + '%' }">
+    <div v-if="!count" class="empty-desk" tabindex="0" autofocus><p>All documents are closed. Your files are saved above.</p><button class="secondary" @click="emit('home')">Return to workspace · Alt+F4</button></div>
     <NoteEditor v-for="(panel,i) in session.panels" :key="panel.documentId"
       :ref="el => bind(panel.documentId, el)" :note="panel" :index="i" :count="count"
       :active="active === panel.documentId" :maximized="maximized === panel.documentId"
@@ -316,6 +325,7 @@ defineExpose({ flush, focus, working, stamp, newFile })
 
 <style scoped>
 .writing-area { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; min-width:0; overflow:hidden; }
+.empty-desk { place-self:center; text-align:center; color:#b8c5e5; font-size:14px; padding:24px; }
 .desk {
   min-width: 0; min-height: 0; display: grid; position: relative; isolation: isolate; overflow: hidden;
   grid-template: minmax(0,1fr) / minmax(0,1fr); gap: 1px; background: #303648;

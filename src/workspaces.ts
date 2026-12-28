@@ -32,7 +32,7 @@ export interface EditorSession {
 export type PanelChange =
   | { action: 'create' | 'rename'; title: string }
   | { action: 'show' | 'delete'; id: string }
-  | { action: 'close' }
+  | { action: 'close' | 'dismiss' }
 
 interface WorkspaceState {
   editor: EditorSession | null
@@ -66,6 +66,7 @@ export function useWorkspaces() {
 
   return {
     state, active, pending, error,
+    convert: (args: Record<string, unknown>) => request('convert_thought_document', { workspace: state.value!.activeId, ...args }),
     changePanel: async (slot: number, change: PanelChange) => {
       const session = state.value!.editor!
       if (!await request('change_panel', {
