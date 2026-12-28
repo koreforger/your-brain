@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod ai_models;
 mod ai_credentials;
 mod sync_host;
 use your_brain_core::{domain, editor_service, layout_service, repository, workspace_service};
@@ -42,6 +43,7 @@ fn main() {
         .manage(sync_host::Worker::default())
         .invoke_handler(tauri::generate_handler![
             ai::ai_settings,
+            ai::list_ai_models,
             ai::save_ai_settings,
             ai::prepare_ai_rewrite,
             ai::generate_ai_rewrite,

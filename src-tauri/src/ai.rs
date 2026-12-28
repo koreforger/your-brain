@@ -1,5 +1,6 @@
 use crate::{
     ai_credentials,
+    ai_models::{self, ModelConfig, ModelInfo},
     domain::{AppError, Result},
     tauri_commands::with_db,
 };
@@ -16,6 +17,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
+#[cfg(test)]
 const MODELS: [&str; 2] = [
     "google/gemma-4-31b-it:free",
     "google/gemma-4-26b-a4b-it:free",
@@ -32,13 +34,13 @@ fn bad(message: impl Into<String>) -> AppError {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    model: String,
+    models: Vec<ModelConfig>,
     prompt: String,
 }
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            model: MODELS[0].into(),
+            models: ai_models::defaults(),
             prompt: DEFAULT_PROMPT.into(),
         }
     }
@@ -46,15 +48,17 @@ impl Default for Settings {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicSettings {
-    model: String,
+    models: Vec<ModelConfig>,
     prompt: String,
     default_prompt: &'static str,
     has_key: bool,
 }
 fn validate(model: &str, prompt: &str) -> Result<()> {
-    if !MODELS.contains(&model) {
-        return Err(bad("Choose one of the two supported free Gemma models."));
-    }
+    ai_models::validate(&[ModelConfig {
+        id: model.into(),
+        enabled: true,
+        allow_paid: false,
+    }])?;
     if prompt.trim().is_empty() || prompt.len() > 16_000 {
         return Err(bad("Enter a rewrite prompt of at most 16,000 bytes."));
     }
@@ -65,14 +69,47 @@ fn read_settings(folder: &Path) -> Result<Settings> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
         Err(_) => Err(bad("Could not read AI settings.")),
         Ok(bytes) => {
-            let settings: Settings = serde_json::from_slice(&bytes).map_err(|_| bad("AI settings are invalid. Save them again in Application Settings → AI rewriting."))?;
-            validate(&settings.model, &settings.prompt)?;
+            let value:Value=serde_json::from_slice(&bytes).map_err(|_|bad("AI settings are invalid. Save them again in Application Settings → AI rewriting."))?;
+            let settings: Settings = if value.get("models").is_some() {
+                serde_json::from_value(value)
+                    .map_err(|_| bad("AI settings are invalid. Save them again."))?
+            } else {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct Legacy {
+                    model: String,
+                    prompt: String,
+                }
+                let old: Legacy = serde_json::from_value(value)
+                    .map_err(|_| bad("AI settings are invalid. Save them again."))?;
+                let mut models = ai_models::defaults();
+                if let Some(position) = models.iter().position(|m| m.id == old.model) {
+                    let preferred = models.remove(position);
+                    models.insert(0, preferred)
+                } else {
+                    models.insert(
+                        0,
+                        ModelConfig {
+                            id: old.model,
+                            enabled: true,
+                            allow_paid: false,
+                        },
+                    )
+                }
+                Settings {
+                    models,
+                    prompt: old.prompt,
+                }
+            };
+            ai_models::validate(&settings.models)?;
+            validate(&settings.models[0].id, &settings.prompt)?;
             Ok(settings)
         }
     }
 }
 fn write_settings(folder: &Path, settings: &Settings) -> Result<()> {
-    validate(&settings.model, &settings.prompt)?;
+    ai_models::validate(&settings.models)?;
+    validate(&settings.models[0].id, &settings.prompt)?;
     std::fs::create_dir_all(folder).map_err(|_| bad("Could not create the AI settings folder."))?;
     let bytes =
         serde_json::to_vec_pretty(settings).map_err(|_| bad("Could not encode AI settings."))?;
@@ -89,7 +126,7 @@ fn write_settings(folder: &Path, settings: &Settings) -> Result<()> {
 }
 fn public(settings: Settings) -> Result<PublicSettings> {
     Ok(PublicSettings {
-        model: settings.model,
+        models: settings.models,
         prompt: settings.prompt,
         default_prompt: DEFAULT_PROMPT,
         has_key: ai_credentials::read()?.is_some(),
@@ -107,17 +144,44 @@ pub async fn ai_settings(app: AppHandle) -> Result<PublicSettings> {
     .await
     .map_err(|_| bad("Could not read AI settings."))?
 }
+fn client_for_app(app: &AppHandle) -> Result<Client> {
+    #[cfg(windows)]
+    {
+        let folder = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| bad("Could not locate proxy settings."))?;
+        your_brain_core::cloud::proxy::read(&folder)?.client_for_host("openrouter.ai")
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|_| bad("Could not create the OpenRouter connection."))
+    }
+}
+#[tauri::command]
+pub async fn list_ai_models(app: AppHandle, refresh: Option<bool>) -> Result<Vec<ModelInfo>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ai_models::catalog(&client_for_app(&app)?, refresh.unwrap_or(false))
+    })
+    .await
+    .map_err(|_| bad("Could not load the model catalog."))?
+}
 #[tauri::command]
 pub async fn save_ai_settings(
     app: AppHandle,
-    model: String,
+    models: Vec<ModelConfig>,
     prompt: String,
     key: Option<String>,
     clear_key: bool,
 ) -> Result<PublicSettings> {
     tauri::async_runtime::spawn_blocking(move || {
-        let settings = Settings { model, prompt };
-        validate(&settings.model, &settings.prompt)?;
+        let settings = Settings { models, prompt };
+        ai_models::validate(&settings.models)?;
+        validate(&settings.models[0].id, &settings.prompt)?;
         let folder = app
             .path()
             .app_local_data_dir()
@@ -262,9 +326,11 @@ fn request_body(snapshot: &Snapshot, model: &str, prompt: &str) -> Result<Value>
     )
 }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Draft {
     markdown: String,
     model: String,
+    requested_model: String,
 }
 fn parse_reply(body: &Value, model: &str) -> Result<Draft> {
     if let Some(error) = body.get("error").filter(|e| !e.is_null()) {
@@ -303,7 +369,12 @@ fn parse_reply(body: &Value, model: &str) -> Result<Draft> {
         .ok_or_else(|| bad("The model returned an empty rewrite."))?;
     Ok(Draft {
         markdown: text.to_owned(),
-        model: model.into(),
+        model: body["model"]
+            .as_str()
+            .filter(|s| s.len() <= 200 && !s.chars().any(char::is_control))
+            .unwrap_or(model)
+            .into(),
+        requested_model: model.into(),
     })
 }
 fn api_error(status: u16, headers: &HeaderMap, error: Option<&Value>) -> AppError {
@@ -325,9 +396,9 @@ fn api_error(status: u16, headers: &HeaderMap, error: Option<&Value>) -> AppErro
         429 if error.and_then(|e|e.pointer("/metadata/provider_name")).is_some() || diagnostic.contains("upstream") => "The selected free provider is at capacity or rate limited upstream. This can happen on your first request; it does not mean you have flooded it. Try again later; the other free model may share the same provider.".to_string(),
         429 => "OpenRouter returned HTTP 429: a request or capacity limit was reached. It may be an account limit or shared free-provider capacity, even on your first call. Check your OpenRouter free quota and try again later.".to_string(),
         401 | 403 => "OpenRouter rejected this request. Check the API key, account permissions and provider privacy settings.".to_string(),
-        402 => "OpenRouter reports a balance or account limit. Check your OpenRouter account; only the selected free model was requested.".to_string(),
-        400 | 413 => "OpenRouter rejected the document request. Try fewer open documents or the other free Gemma model.".to_string(),
-        404 | 502 | 503 => "The selected free model is currently unavailable. Try again later; the other free Gemma model may share its provider.".to_string(),
+        402 => "OpenRouter reports a balance or account limit. Check the account and selected model’s permissions.".to_string(),
+        400 | 413 => "OpenRouter rejected this document request. Try fewer open documents or another model.".to_string(),
+        404 | 502 | 503 => "The selected model is currently unavailable. Another enabled model can be tried.".to_string(),
         _ => "OpenRouter could not complete this request. Your original is unchanged. Try again later.".to_string(),
     };
     if matches!(status, 429 | 503) {
@@ -346,8 +417,8 @@ fn api_error(status: u16, headers: &HeaderMap, error: Option<&Value>) -> AppErro
 }
 fn send(client: &Client, endpoint: &str, key: &str, body: &Value, model: &str) -> Result<Draft> {
     let response = client.post(endpoint).bearer_auth(key).header("X-OpenRouter-Title","Your Brain")
-        .timeout(Duration::from_secs(180)).json(body).send().map_err(|e| if e.is_timeout() {
-            bad("The rewrite timed out. Your original is unchanged. Try again or choose the other free model.")
+        .timeout(Duration::from_secs(90)).json(body).send().map_err(|e| if e.is_timeout() {
+            bad("This model timed out after 90 seconds. Your original is unchanged.")
         } else { bad("Could not reach OpenRouter. Check your connection and the app’s proxy settings.") })?;
     let status = response.status();
     let headers = response.headers().clone();
@@ -391,27 +462,53 @@ pub async fn generate_ai_rewrite(
 ) -> Result<Draft> {
     let snapshot = app.state::<Rewrites>().get(&token)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let body = request_body(&snapshot, &model, &prompt)?;
-        let key = ai_credentials::read()?
-            .ok_or_else(|| bad("Add an OpenRouter API key in AI settings first."))?;
+        let mut body = request_body(&snapshot, &model, &prompt)?;
         let folder = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| bad("Could not locate proxy settings."))?;
-        #[cfg(windows)]
-        let client =
-            your_brain_core::cloud::proxy::read(&folder)?.client_for_host("openrouter.ai")?;
-        #[cfg(not(windows))]
-        let client = Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| bad("Could not create the OpenRouter connection."))?;
+            .map_err(|_| bad("Could not locate AI settings."))?;
+        let settings = read_settings(&folder)?;
+        let config = settings
+            .models
+            .iter()
+            .find(|m| m.id == model)
+            .ok_or_else(|| bad("Add this model in AI settings before using it."))?;
+        let client = client_for_app(&app)?;
+        let info = ai_models::resolve(&client, config)?;
+        configure_request(&mut body, &info);
+        app.state::<Rewrites>().get(&token)?;
+        let key = ai_credentials::read()?
+            .ok_or_else(|| bad("Add an OpenRouter API key in AI settings first."))?;
         let draft = send(&client, ENDPOINT, &key, &body, &model)?;
         app.state::<Rewrites>().get(&token)?;
         Ok(draft)
     })
     .await
     .map_err(|_| bad("The rewrite request could not finish. Your original is unchanged."))?
+}
+fn configure_request(body: &mut Value, info: &ModelInfo) {
+    let budget = body["max_tokens"].as_u64().unwrap_or(2048) as usize;
+    body["max_tokens"] = json!(if info.reasoning_required {
+        budget.max(8192)
+    } else {
+        budget
+    }
+    .min(info.max_output));
+    if info.supports_reasoning {
+        body["reasoning"] = if info.reasoning_required {
+            json!({"effort":"low","exclude":true})
+        } else {
+            json!({"enabled":false})
+        }
+    } else {
+        body.as_object_mut().unwrap().remove("reasoning");
+    }
+    if !info.supports_temperature {
+        body.as_object_mut().unwrap().remove("temperature");
+    }
+    if info.free {
+        body["provider"] = json!({"max_price":{"prompt":0,"completion":0,"request":0}});
+    }
 }
 #[tauri::command]
 pub fn release_ai_rewrite(app: AppHandle, token: String) -> Result<()> {
@@ -570,9 +667,9 @@ mod tests {
         );
     }
     #[test]
-    fn rejects_paid_models_empty_prompts_and_oversized_requests_without_truncation() {
+    fn rejects_invalid_ids_empty_prompts_and_oversized_requests_without_truncation() {
         let mut snap = snapshot(&mut fixture(), "thought", "main").unwrap();
-        assert!(request_body(&snap, "google/gemma-4-31b-it", DEFAULT_PROMPT).is_err());
+        assert!(request_body(&snap, "https://not-a-model.invalid", DEFAULT_PROMPT).is_err());
         assert!(request_body(&snap, MODELS[1], " ").is_err());
         snap.target.markdown = "x".repeat(180_001);
         assert!(request_body(&snap, MODELS[1], DEFAULT_PROMPT).is_err());
@@ -603,15 +700,22 @@ mod tests {
     #[test]
     fn settings_persist_model_and_prompt_without_credentials() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(read_settings(dir.path()).unwrap().model, MODELS[0]);
+        assert_eq!(
+            read_settings(dir.path()).unwrap().models[0].id,
+            ai_models::DEFAULT_IDS[0]
+        );
         let settings = Settings {
-            model: MODELS[1].into(),
+            models: vec![ModelConfig {
+                id: MODELS[1].into(),
+                enabled: true,
+                allow_paid: false,
+            }],
             prompt: "Keep all dates.\nUse concise headings.".into(),
         };
         write_settings(dir.path(), &settings).unwrap();
         let loaded = read_settings(dir.path()).unwrap();
         assert_eq!(loaded.prompt, settings.prompt);
-        assert_eq!(loaded.model, MODELS[1]);
+        assert_eq!(loaded.models[0].id, MODELS[1]);
         let value: Value =
             serde_json::from_slice(&std::fs::read(dir.path().join("ai-settings.json")).unwrap())
                 .unwrap();
@@ -620,12 +724,64 @@ mod tests {
         assert!(write_settings(
             dir.path(),
             &Settings {
-                model: "paid/model".into(),
+                models: vec![],
                 prompt: "rewrite".into()
             }
         )
         .is_err());
-        assert_eq!(read_settings(dir.path()).unwrap().model, MODELS[1]);
+        assert_eq!(read_settings(dir.path()).unwrap().models[0].id, MODELS[1]);
+    }
+    #[test]
+    fn legacy_settings_migrate_without_changing_prompt_or_selected_preference() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("ai-settings.json"),
+            json!({"model":MODELS[1],"prompt":"Keep all exact dates."}).to_string(),
+        )
+        .unwrap();
+        let settings = read_settings(dir.path()).unwrap();
+        assert_eq!(settings.prompt, "Keep all exact dates.");
+        assert_eq!(settings.models.len(), 5);
+        assert_eq!(settings.models[0].id, MODELS[1]);
+        assert!(settings.models.iter().all(|m| m.enabled && !m.allow_paid));
+        write_settings(dir.path(), &settings).unwrap();
+        assert_eq!(read_settings(dir.path()).unwrap().models[0].id, MODELS[1]);
+    }
+    #[test]
+    fn requests_enforce_zero_price_for_free_models_and_adapt_reasoning() {
+        let mut body = request_body(
+            &snapshot(&mut fixture(), "thought", "main").unwrap(),
+            "z-ai/glm-5.3:free",
+            DEFAULT_PROMPT,
+        )
+        .unwrap();
+        let info = ai_models::builtin("z-ai/glm-5.3:free").unwrap();
+        configure_request(&mut body, &info);
+        assert_eq!(body["provider"]["max_price"]["prompt"], 0);
+        assert_eq!(body["provider"]["max_price"]["completion"], 0);
+        assert_eq!(body["reasoning"]["effort"], "low");
+        assert_eq!(body["max_tokens"], 8192);
+        let mut paid = info.clone();
+        paid.free = false;
+        paid.supports_reasoning = false;
+        paid.supports_temperature = false;
+        paid.max_output = 1000;
+        let mut custom = request_body(
+            &snapshot(&mut fixture(), "thought", "main").unwrap(),
+            "example/custom",
+            DEFAULT_PROMPT,
+        )
+        .unwrap();
+        configure_request(&mut custom, &paid);
+        assert!(
+            custom.get("provider").is_none()
+                && custom.get("reasoning").is_none()
+                && custom.get("temperature").is_none()
+        );
+        assert_eq!(custom["max_tokens"], 1000);
+        let draft=parse_reply(&json!({"model":"nvidia/served-model:free","choices":[{"finish_reason":"stop","message":{"content":"Complete answer"}}]}),"openrouter/free").unwrap();
+        assert_eq!(draft.model, "nvidia/served-model:free");
+        assert_eq!(draft.requested_model, "openrouter/free");
     }
     #[test]
     fn http_request_uses_bearer_auth_and_preserves_document_data() {

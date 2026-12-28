@@ -14,15 +14,15 @@ I'm not building the iphone app - so if you want one - volunteer.
 An offline-first Markdown workspace for Windows with a native Android companion and optional Firebase sync.
 [Product specification](Your_Brain_Product_and_Technical_Specification.md)
 
-## Windows release 1.9.1
+## Windows release 1.10.0
 
-AI rewriting now distinguishes shared free-provider capacity from personal account limits. Both free Gemma models can return HTTP 429 on a first request even with unused personal quota, because they may share a provider pool. The app reports that situation accurately and shows retry timing when supplied. Small targets receive a smaller output allowance; there are no automatic retries or paid fallbacks. See [1.9.1 notes](Release-1.9.1.md).
+AI rewriting now tries an ordered list of enabled models until one returns a complete rewrite. The five defaults are NVIDIA Lightning, OpenRouter Free Router, GLM 5.3 and both Gemma models. Reorder, disable, remove or add models under Application settings → AI rewriting. Each model is tried once; the review shows attempts and the actual answering model. Custom paid models require an explicit per-model charge opt-in. See [1.10.0 notes](Release-1.10.0.md).
 
 Use **Convert…** in the editor toolbar, or hold Ctrl and press T then ↓, to move a thought's files into another thought in the same workspace. Review the destination before confirming. The original thought is removed; any thought-only properties and relationships are archived in an additional Markdown document and stop being active. Ctrl+T then ↑ promotes the focused document into a new thought. Pending edits save first and source changes block a stale review. See [1.9.0 release notes](Release-1.9.0.md) for details.
 
 **Alt+F4** now saves and closes the focused document panel. After every panel is closed, press it again to return to the workspace. Files are retained. The window's X button still quits. Download the combined Windows/Android package from [GitHub Releases](https://github.com/koreforger/your-brain/releases/latest).
 
-The new **AI** button in the file toolbar rewrites the focused document through OpenRouter, with other open documents as context. Compare the proposal with the original before accepting. Configure the key, free Gemma model and default prompt under **Application Settings → AI rewriting**.
+The **AI** button in the file toolbar rewrites the focused document through OpenRouter, with other open documents as context. Compare the proposal with the original before accepting. Configure the key, ordered model list and default prompt under **Application Settings → AI rewriting**.
 
 The title bar shows every workspace between Your Brain and the current thought, highlighting the active workspace. There is no separate workspace row. Use Ctrl+1–9 to switch by number; Ctrl+Alt+1–4 now focuses editor panels. Workspace names share the title bar width, with long names shortened on screen and their full names in tooltips. The default maximum is five; change it in Application settings → Workspaces. Existing workspaces remain visible if the limit is lowered. Right-click a workspace or press Ctrl+Shift+K to manage workspaces. Switching saves pending note edits and restores the destination workspace.
 
@@ -30,7 +30,7 @@ The editor lists all files owned by the current thought above the panels. Press 
 
 Click **Today**, immediately after Application Settings in the title bar, or press Ctrl+Alt+P to toggle the daily checklist. Add a reminder with Enter, tick it off, or remove it. Change the date or use the arrows to revisit another day; **Today** returns to the current local date. Entries are saved immediately after each action and survive restarts in `daily-checklist.sqlite3` beside the main database. The checklist is shared by all workspaces on this PC and does not sync to other devices. Unsubmitted text stays in the popup while it is hidden.
 
-Local 64-bit Windows releases are kept in `release/1.8.0` outside Git. Run **Your Brain.exe** directly, or close it and use **Your Brain Setup.exe** for a per-user installation. Both use the same local database. The standalone executable requires Microsoft Edge WebView2. The installer can download WebView2 when it is missing. These local builds are unsigned.
+Download the combined Windows/Android ZIP from GitHub Releases. Extract the Windows portable ZIP and run **Your Brain.exe**, or close the app and use the setup EXE for a per-user installation. Both use the same local database. The standalone executable requires Microsoft Edge WebView2. The installer can download WebView2 when it is missing. Windows builds are unsigned.
 
 The app restores its window size, position and maximised state. Launching a second copy brings the running window forward.
 
@@ -40,11 +40,11 @@ The app restores its window size, position and maximised state. Launching a seco
 
 Click **AI** in the existing file toolbar to rewrite the focused document. Pending edits in all panels are saved first. The other open documents are sent as context; unopened files are excluded. An open reference can be the target, so check the document and owner shown in the review.
 
-Add an OpenRouter API key under **Application Settings → AI rewriting**, or enter it when first using AI. The key stays on this PC in Windows Credential Manager and is never included in workspace sync. The default prompt and selected model are stored in `ai-settings.json` beside the database. The model choices are `google/gemma-4-31b-it:free` and `google/gemma-4-26b-a4b-it:free`. There is no automatic switch to paid models. Requests use the app's existing proxy choice, resolved for OpenRouter.
+Add an OpenRouter API key under **Application Settings → AI rewriting**, or enter it when first using AI. The key stays on this PC in Windows Credential Manager and is never included in workspace sync. The prompt and ordered model list are stored in `ai-settings.json` beside the database. Enable models, move them up or down, and add models from the live text-chat catalog by name or ID. Free choices include `nvidia/nemotron-3.5-lightning:free`, `openrouter/free`, `z-ai/glm-5.3:free` and both existing Gemma variants. Paid models require an explicit per-model opt-in. Requests use the app's existing proxy choice, resolved for OpenRouter.
 
 AI sends the focused document and all other open documents to OpenRouter and its model provider. The default prompt asks for professional wording, clear Markdown and preservation of every fact, number, date, link, code sample and qualification. Review the original and proposal side by side; this instruction cannot guarantee the model preserves every fact. You can inspect raw Markdown, discard the proposal, accept it, or change the prompt/model for one attempt and retry. Retries start from the original snapshot; one-time changes do not alter the saved default.
 
-Accept replaces only the target and opens its preview. Switch to raw Markdown and press Ctrl+Z to undo the replacement as one edit while that editor session remains open. Rejection leaves the original unchanged. A changed original blocks acceptance rather than overwriting newer text. Empty or incomplete model responses are not offered for acceptance. Free models may be rate limited or unavailable; choose the other listed model or retry later. Discarding during generation closes the review and ignores the result; it cannot retract text already submitted.
+Accept replaces only the target and opens its preview. Switch to raw Markdown and press Ctrl+Z to undo the replacement as one edit while that editor session remains open. Rejection leaves the original unchanged. A changed original blocks acceptance rather than overwriting newer text. Empty, unchanged or incomplete responses advance to the next enabled model. Each model has a 90-second request timeout. If every model fails, the attempt history explains why. Discarding stops further attempts and ignores the pending result; it cannot retract text already submitted. Each provider tried receives the target and open context.
 
 ## Manage workspaces
 

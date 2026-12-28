@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
-import { aiModels, type AiSettings } from '../ai'
+import { defaultModels, type AiSettings, type AiModelInfo } from '../ai'
+import ModelOrder from './ModelOrder.vue'
 import { message } from '../thoughts'
 
 const props = defineProps<{ initial?: AiSettings; continueLabel?: string }>()
 const emit = defineEmits<{ saved: [settings: AiSettings] }>()
 const settings = ref<AiSettings>()
-const model = ref<string>(aiModels[0].id)
+const models = ref(defaultModels())
+const catalog=ref<AiModelInfo[]>([])
+const catalogLoading=ref(false)
+const catalogError=ref('')
+async function loadCatalog(refresh=false){catalogLoading.value=true;catalogError.value='';try{catalog.value=await invoke('list_ai_models',{refresh})}catch(e){catalogError.value=message(e)}finally{catalogLoading.value=false}}
 const prompt = ref('')
 const key = ref('')
 const busy = ref(false)
@@ -15,7 +20,7 @@ const error = ref('')
 const saved = ref(false)
 function apply(value: AiSettings) {
   settings.value = value
-  model.value = value.model
+  models.value = value.models.map(m=>({...m}))
   prompt.value = value.prompt
 }
 async function load() {
@@ -32,7 +37,7 @@ async function save(clearKey = false) {
   saved.value = false
   try {
     const result = await invoke<AiSettings>('save_ai_settings', {
-      model:model.value, prompt:prompt.value, key:clearKey ? null : key.value || null, clearKey,
+      models:models.value, prompt:prompt.value, key:clearKey ? null : key.value || null, clearKey,
     })
     key.value = ''
     apply(result)
@@ -41,7 +46,7 @@ async function save(clearKey = false) {
   } catch (e) { error.value = message(e) }
   finally { busy.value = false }
 }
-onMounted(load)
+onMounted(()=>{void load();void loadCatalog()})
 </script>
 
 <template>
@@ -51,9 +56,8 @@ onMounted(load)
       <label for="openrouter-key">OpenRouter API key</label>
       <input id="openrouter-key" v-model="key" type="password" maxlength="4096" autocomplete="off" spellcheck="false" :disabled="busy" :placeholder="settings.hasKey ? 'Key saved · enter a replacement if needed' : 'Paste your OpenRouter API key'" @input="saved = false" />
       <p class="hint">{{ settings.hasKey ? 'A key is saved in Windows Credential Manager.' : 'The key will be stored in Windows Credential Manager.' }} It stays on this PC and is not synced with notes.</p>
-      <label for="ai-model">Free model</label>
-      <select id="ai-model" v-model="model" :disabled="busy" @change="saved = false"><option v-for="item in aiModels" :key="item.id" :value="item.id">{{ item.label }}</option></select>
-      <p class="hint">Free models use shared provider capacity. Either model can be unavailable on your first request, even with unused personal quota. Switching between these Gemma models may not help when they share a provider.</p>
+      <label>Models and fallback order</label>
+      <ModelOrder v-model="models" :catalog="catalog" :loading="catalogLoading" :problem="catalogError" :disabled="busy" @refresh="loadCatalog(true)" @update:model-value="saved=false"/>
       <label for="ai-prompt">Default rewrite prompt</label>
       <textarea id="ai-prompt" v-model="prompt" rows="8" maxlength="16000" :disabled="busy" @input="saved = false"></textarea>
       <button type="button" class="reset" :disabled="busy" @click="prompt = settings.defaultPrompt; saved = false">Reset prompt</button>
@@ -61,7 +65,7 @@ onMounted(load)
       <p v-if="saved" role="status">AI settings saved.</p>
       <div class="form-buttons">
         <button v-if="settings.hasKey" type="button" class="secondary" :disabled="busy" @click="save(true)">Remove saved key</button>
-        <button class="primary" :disabled="busy || !prompt.trim() || (!!continueLabel && !settings.hasKey && !key.trim())">{{ busy ? 'Saving…' : continueLabel || 'Save AI settings' }}</button>
+        <button class="primary" :disabled="busy || !prompt.trim() || !models.some(m=>m.enabled) || !models.length || (!!continueLabel && !settings.hasKey && !key.trim())">{{ busy ? 'Saving…' : continueLabel || 'Save AI settings' }}</button>
       </div>
     </template>
     <p v-else-if="busy" role="status">Loading AI settings…</p>
