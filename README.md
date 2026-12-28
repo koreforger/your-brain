@@ -1,5 +1,16 @@
 # Your Brain
 
+I got tired of having 10 000 notepad sessions open on my machine at any point in my. My brain works on "paper" but within hours, its a disconnected mess and I need to tab through multiple files to see where I put what. Also I didn't like needing to think about files, where I should save things etc. 
+
+So this app tries to offer a way where you don't worry about files. You just have thoughts and thoughts can have multiple documents. But you will never see a save button. Things are saved as you type. Thoughts can be connected and displayed as a graph, or you can ignore that and just type away. 
+
+Its keyboard-first - so anything can be done without your mouse, but if you love your little rodent - click away. 
+
+This seems to work for me. I'm still refining it, so ideas are welcome. 
+
+If you plug in your own firebase database (its free) - then you can sync between devices. And there is a small android app. 
+I'm not building the iphone app - so if you want one - volunteer. 
+
 An offline-first Markdown workspace for Windows with a native Android companion and optional Firebase sync.
 [Product specification](Your_Brain_Product_and_Technical_Specification.md)
 
