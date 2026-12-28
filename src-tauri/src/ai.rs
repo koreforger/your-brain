@@ -4,6 +4,7 @@ use crate::{
     tauri_commands::with_db,
 };
 use reqwest::blocking::Client;
+use reqwest::header::HeaderMap;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -252,8 +253,12 @@ fn request_body(snapshot: &Snapshot, model: &str, prompt: &str) -> Result<Value>
     if documents.len() + prompt.len() + RULES.len() > 180_000 {
         return Err(bad("The open documents are too large for one rewrite. Close context panels or shorten the target, then try again. No text was truncated or sent."));
     }
+    // Budget for the target, not the context. Small notes should not reserve the
+    // provider's full output allowance. Incomplete responses are still rejected.
+    let max_tokens =
+        (snapshot.target.markdown.chars().count().saturating_mul(2) + 1024).clamp(2048, 32768);
     Ok(
-        json!({"model":model,"messages":[{"role":"system","content":format!("{RULES}\n\nStyle instructions:\n{prompt}")},{"role":"user","content":documents}],"max_tokens":32768,"temperature":0.2,"stream":false,"reasoning":{"enabled":false}}),
+        json!({"model":model,"messages":[{"role":"system","content":format!("{RULES}\n\nStyle instructions:\n{prompt}")},{"role":"user","content":documents}],"max_tokens":max_tokens,"temperature":0.2,"stream":false,"reasoning":{"enabled":false}}),
     )
 }
 #[derive(Serialize)]
@@ -262,14 +267,31 @@ pub struct Draft {
     model: String,
 }
 fn parse_reply(body: &Value, model: &str) -> Result<Draft> {
-    if body.get("error").is_some_and(|error| !error.is_null()) {
-        return Err(bad("OpenRouter could not complete the rewrite. Try again or choose the other free Gemma model."));
+    if let Some(error) = body.get("error").filter(|e| !e.is_null()) {
+        return Err(api_error(
+            error["code"]
+                .as_u64()
+                .and_then(|n| u16::try_from(n).ok())
+                .unwrap_or(502),
+            &HeaderMap::new(),
+            Some(error),
+        ));
     }
     let choice = body
         .get("choices")
         .and_then(Value::as_array)
         .and_then(|c| c.first())
         .ok_or_else(|| bad("OpenRouter returned no rewrite."))?;
+    if let Some(error) = choice.get("error").filter(|e| !e.is_null()) {
+        return Err(api_error(
+            error["code"]
+                .as_u64()
+                .and_then(|n| u16::try_from(n).ok())
+                .unwrap_or(502),
+            &HeaderMap::new(),
+            Some(error),
+        ));
+    }
     match choice["finish_reason"].as_str() {
         Some("stop") => {},
         Some("length") => return Err(bad("The model stopped before finishing the document. This incomplete rewrite cannot be accepted. Try the other model or a shorter document.")),
@@ -284,27 +306,74 @@ fn parse_reply(body: &Value, model: &str) -> Result<Draft> {
         model: model.into(),
     })
 }
+fn api_error(status: u16, headers: &HeaderMap, error: Option<&Value>) -> AppError {
+    let source = error
+        .and_then(|e| e.pointer("/metadata/limit_source"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    // Inspect upstream details only to classify the error. Never display/log the
+    // raw message, metadata or request contents; providers can include secrets.
+    let diagnostic = error
+        .map(Value::to_string)
+        .unwrap_or_default()
+        .to_lowercase();
+    let mut message=match status {
+        429 if source=="upstream_provider_shared_pool" => "OpenRouter’s shared free-provider pool is rate limited. This can happen on your first request even with unused personal quota. Both free Gemma models may share that pool, so switching between them may not help. Try again later.".to_string(),
+        429 if source=="openrouter_guardrail_rate_limit" && headers.get("x-should-retry").is_some_and(|v|v=="false") => "This request exceeds an OpenRouter account token-capacity limit. Reduce the target or open context, or review the account capacity settings. Retrying the same request will not help.".to_string(),
+        429 if source=="openrouter_new_account" => "OpenRouter is limiting this new account. Check the account’s current limits; changing the selected free model may not help.".to_string(),
+        429 if diagnostic.contains("free-models-per-day") || diagnostic.contains("free_models_per_day") || diagnostic.contains("daily free") => "Your OpenRouter account’s daily free-model request allowance is exhausted. The allowance is shared across free models; selecting the other Gemma model does not reset it. Check your quota in OpenRouter and wait for its reset.".to_string(),
+        429 if error.and_then(|e|e.pointer("/metadata/provider_name")).is_some() || diagnostic.contains("upstream") => "The selected free provider is at capacity or rate limited upstream. This can happen on your first request; it does not mean you have flooded it. Try again later; the other free model may share the same provider.".to_string(),
+        429 => "OpenRouter returned HTTP 429: a request or capacity limit was reached. It may be an account limit or shared free-provider capacity, even on your first call. Check your OpenRouter free quota and try again later.".to_string(),
+        401 | 403 => "OpenRouter rejected this request. Check the API key, account permissions and provider privacy settings.".to_string(),
+        402 => "OpenRouter reports a balance or account limit. Check your OpenRouter account; only the selected free model was requested.".to_string(),
+        400 | 413 => "OpenRouter rejected the document request. Try fewer open documents or the other free Gemma model.".to_string(),
+        404 | 502 | 503 => "The selected free model is currently unavailable. Try again later; the other free Gemma model may share its provider.".to_string(),
+        _ => "OpenRouter could not complete this request. Your original is unchanged. Try again later.".to_string(),
+    };
+    if matches!(status, 429 | 503) {
+        if let Some(seconds) = headers
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|s| *s > 0 && *s <= 86400)
+        {
+            message.push_str(&format!(
+                " Wait at least {seconds} seconds before retrying."
+            ));
+        }
+    }
+    bad(message)
+}
 fn send(client: &Client, endpoint: &str, key: &str, body: &Value, model: &str) -> Result<Draft> {
     let response = client.post(endpoint).bearer_auth(key).header("X-OpenRouter-Title","Your Brain")
         .timeout(Duration::from_secs(180)).json(body).send().map_err(|e| if e.is_timeout() {
             bad("The rewrite timed out. Your original is unchanged. Try again or choose the other free model.")
         } else { bad("Could not reach OpenRouter. Check your connection and the app’s proxy settings.") })?;
-    if !response.status().is_success() {
-        return Err(bad(match response.status().as_u16() {
-            401 | 403 => "OpenRouter rejected this request. Check the API key, account permissions and provider privacy settings.",
-            402 => "OpenRouter reports a balance or account limit. Check your OpenRouter account; only the selected free model was requested.",
-            429 => "The free model is rate limited. Wait and retry, or select the other free Gemma model.",
-            400 | 413 => "OpenRouter rejected the document request. Try fewer open documents or the other free Gemma model.",
-            404 | 502 | 503 => "The selected free model is currently unavailable. Try again or select the other free Gemma model.",
-            _ => "OpenRouter could not complete this request. Your original is unchanged. Try again later.",
-        }));
-    }
+    let status = response.status();
+    let headers = response.headers().clone();
+    let limit = if status.is_success() {
+        RESPONSE_LIMIT
+    } else {
+        64_000
+    };
     let mut bytes = vec![];
     response
-        .take(RESPONSE_LIMIT + 1)
+        .take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| bad("The OpenRouter response was interrupted. Try again."))?;
-    if bytes.len() as u64 > RESPONSE_LIMIT {
+    if !status.is_success() {
+        let reply = if bytes.len() as u64 <= limit {
+            serde_json::from_slice::<Value>(&bytes).ok()
+        } else {
+            None
+        };
+        return Err(api_error(
+            status.as_u16(),
+            &headers,
+            reply.as_ref().and_then(|v| v.get("error")),
+        ));
+    }
+    if bytes.len() as u64 > limit {
         return Err(bad(
             "OpenRouter returned an oversized response. Your original is unchanged.",
         ));
@@ -360,6 +429,109 @@ pub fn release_ai_rewrite(app: AppHandle, token: String) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_allowance_scales_with_target_not_open_context() {
+        let mut snap = snapshot(&mut fixture(), "thought", "main").unwrap();
+        assert_eq!(
+            request_body(&snap, MODELS[0], DEFAULT_PROMPT).unwrap()["max_tokens"],
+            2048
+        );
+        snap.context[0].markdown = "Background ".repeat(5000);
+        assert_eq!(
+            request_body(&snap, MODELS[0], DEFAULT_PROMPT).unwrap()["max_tokens"],
+            2048
+        );
+        snap.target.markdown = "x".repeat(6000);
+        assert_eq!(
+            request_body(&snap, MODELS[0], DEFAULT_PROMPT).unwrap()["max_tokens"],
+            13024
+        );
+        snap.target.markdown = "x".repeat(20000);
+        assert_eq!(
+            request_body(&snap, MODELS[0], DEFAULT_PROMPT).unwrap()["max_tokens"],
+            32768
+        );
+    }
+
+    #[test]
+    fn shared_provider_capacity_and_daily_quota_are_distinguished_without_exposing_details() {
+        let provider = json!({"code":429,"message":"Provider returned error","metadata":{"limit_source":"upstream_provider_shared_pool","provider_name":"Google AI Studio","raw":"PRIVATE-UPSTREAM-DETAILS sk-test-secret"}});
+        let mut headers = HeaderMap::new();
+        headers.insert("retry-after", "60".parse().unwrap());
+        let error = api_error(429, &headers, Some(&provider));
+        assert!(
+            error.message.contains("shared free-provider pool")
+                && error.message.contains("first request")
+                && error.message.contains("60 seconds")
+        );
+        assert!(!error.message.contains("PRIVATE") && !error.message.contains("sk-test"));
+        let daily = api_error(
+            429,
+            &HeaderMap::new(),
+            Some(&json!({"message":"Rate limit exceeded: free-models-per-day"})),
+        );
+        assert!(daily.message.contains("daily") && daily.message.contains("does not reset"));
+        let nested=parse_reply(&json!({"choices":[{"finish_reason":"stop","message":{"content":"partial must not be accepted"},"error":provider}]}),MODELS[0]).err().unwrap();
+        assert!(nested.message.contains("shared free-provider pool"));
+        let top=parse_reply(&json!({"error":{"code":429,"metadata":{"limit_source":"upstream_provider_shared_pool"}}}),MODELS[0]).err().unwrap();
+        assert!(top.message.contains("shared free-provider pool"));
+        headers.insert("x-should-retry", "false".parse().unwrap());
+        assert!(api_error(
+            429,
+            &headers,
+            Some(&json!({"metadata":{"limit_source":"openrouter_guardrail_rate_limit"}}))
+        )
+        .message
+        .contains("Retrying the same request will not help"));
+        assert!(!api_error(429, &HeaderMap::new(), None)
+            .message
+            .contains("select the other"));
+    }
+
+    #[test]
+    fn http_429_preserves_safe_classification_and_retry_after() {
+        use std::{
+            io::{BufRead, BufReader},
+            net::TcpListener,
+        };
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/chat/completions", server.local_addr().unwrap());
+        let responder = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse::<usize>().unwrap()
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            let text=json!({"error":{"code":429,"message":"Provider returned error","metadata":{"limit_source":"upstream_provider_shared_pool","raw":"sensitive upstream detail"}}}).to_string();
+            write!(stream,"HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 30\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",text.len()).unwrap();
+        });
+        let body = request_body(
+            &snapshot(&mut fixture(), "thought", "main").unwrap(),
+            MODELS[0],
+            DEFAULT_PROMPT,
+        )
+        .unwrap();
+        let client = Client::builder().no_proxy().build().unwrap();
+        let error = send(&client, &url, "synthetic-key", &body, MODELS[0])
+            .err()
+            .unwrap();
+        assert!(
+            error.message.contains("shared free-provider pool")
+                && error.message.contains("30 seconds")
+        );
+        assert!(!error.message.contains("sensitive upstream"));
+        responder.join().unwrap();
+    }
 
     fn fixture() -> Connection {
         let db = Connection::open_in_memory().unwrap();

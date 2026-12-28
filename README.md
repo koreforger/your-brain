@@ -14,7 +14,9 @@ I'm not building the iphone app - so if you want one - volunteer.
 An offline-first Markdown workspace for Windows with a native Android companion and optional Firebase sync.
 [Product specification](Your_Brain_Product_and_Technical_Specification.md)
 
-## Windows release 1.9.0
+## Windows release 1.9.1
+
+AI rewriting now distinguishes shared free-provider capacity from personal account limits. Both free Gemma models can return HTTP 429 on a first request even with unused personal quota, because they may share a provider pool. The app reports that situation accurately and shows retry timing when supplied. Small targets receive a smaller output allowance; there are no automatic retries or paid fallbacks. See [1.9.1 notes](Release-1.9.1.md).
 
 Use **Convert…** in the editor toolbar, or hold Ctrl and press T then ↓, to move a thought's files into another thought in the same workspace. Review the destination before confirming. The original thought is removed; any thought-only properties and relationships are archived in an additional Markdown document and stop being active. Ctrl+T then ↑ promotes the focused document into a new thought. Pending edits save first and source changes block a stale review. See [1.9.0 release notes](Release-1.9.0.md) for details.
 

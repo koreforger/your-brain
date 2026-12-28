@@ -53,6 +53,7 @@ onMounted(load)
       <p class="hint">{{ settings.hasKey ? 'A key is saved in Windows Credential Manager.' : 'The key will be stored in Windows Credential Manager.' }} It stays on this PC and is not synced with notes.</p>
       <label for="ai-model">Free model</label>
       <select id="ai-model" v-model="model" :disabled="busy" @change="saved = false"><option v-for="item in aiModels" :key="item.id" :value="item.id">{{ item.label }}</option></select>
+      <p class="hint">Free models use shared provider capacity. Either model can be unavailable on your first request, even with unused personal quota. Switching between these Gemma models may not help when they share a provider.</p>
       <label for="ai-prompt">Default rewrite prompt</label>
       <textarea id="ai-prompt" v-model="prompt" rows="8" maxlength="16000" :disabled="busy" @input="saved = false"></textarea>
       <button type="button" class="reset" :disabled="busy" @click="prompt = settings.defaultPrompt; saved = false">Reset prompt</button>
