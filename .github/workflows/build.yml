@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
+    inputs:
+      signed_android:
+        description: Build a signed Android release candidate without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,4 +21,7 @@ concurrency:
 
 jobs:
   build:
-    uses: ./.github/workflows/windows-build.yml
+    uses: ./.github/workflows/packages.yml
+    with:
+      release: ${{ github.event_name == 'workflow_dispatch' && inputs.signed_android }}
+    secrets: inherit

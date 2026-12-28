@@ -1,4 +1,4 @@
-# Your Brain for Android 1.6.0
+# Your Brain for Android
 
 Install **Your Brain Android.apk** on an ARM64 phone running Android 8 or later. This signed app uses its own storage and installs separately from the old proof. Any saved proof notes stay with that installation. Keep it until any unsent work is backed up.
 
@@ -24,3 +24,5 @@ The phone uses the shared Windows sync engine and Android Keystore. Use Windows 
 ## Building updates
 
 From the project root, set ANDROID_HOME and JAVA_HOME, then run `tools/Build-AndroidProof.ps1 -Release` with Gradle 8.9, JDK 21, SDK platform 35, build tools 36.0.0, NDK 27.2.12479018 and Rust target aarch64-linux-android. Use -Gradle and -Ndk for explicit paths. Keep the original signing key at %LOCALAPPDATA%\YourBrainAdmin\mobile-signing.p12 and its Windows-protected password mobile-signing.dpapi. Back up the key and password securely before moving or reinstalling the build PC. A different signing key cannot update the existing installation.
+
+Android now takes its version name from the root package.json. The version code is major × 10000 + minor × 100 + patch (minor and patch must be below 100); 1.8.0 is 10800, above the previous 1.6.0 code 160. GitHub Actions builds ARM64 APKs with the same Rust core as Windows. Tagged releases use the original signing key stored in encrypted Actions secrets and include the APK alongside Windows files in one release ZIP. Ordinary branch builds use a separately installed debug app named Your Brain Test. For an installable production candidate, run the Build workflow manually with signed_android enabled; this does not publish a release.

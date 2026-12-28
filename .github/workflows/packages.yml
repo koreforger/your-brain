@@ -1,0 +1,58 @@
+name: Combined packages
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows-build.yml
+  android:
+    uses: ./.github/workflows/android-build.yml
+    with:
+      release: ${{ inputs.release }}
+    secrets: inherit
+  archive:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: package/Windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-arm64
+          path: package/Android
+      - name: Create combined ZIP
+        env:
+          IS_RELEASE: ${{ inputs.release }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          suffix="dev-${GITHUB_SHA:0:7}"
+          if [ "$IS_RELEASE" = true ]; then suffix="candidate-${GITHUB_SHA:0:7}"; fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$IS_RELEASE" = true ]; then suffix=release; fi
+          cp "Release-$version.md" package/RELEASE-NOTES.md
+          cp docs/PACKAGE-README.txt package/README.txt
+          printf '\nBuild: %s\nCommit: %s\n' "$suffix" "$GITHUB_SHA" >> package/README.txt
+          (cd package && find Windows Android -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          mkdir -p artifacts
+          (cd package && zip -r "../artifacts/Your-Brain_${version}_${suffix}.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: your-brain-package
+          path: artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 14

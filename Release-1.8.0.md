@@ -23,7 +23,7 @@ The focused document and other open panel text are submitted to OpenRouter and i
 
 ## Install and validation
 
-Close Your Brain before running Your Brain Setup.exe, or use the portable Your Brain.exe. Both use the existing database. These Windows builds are unsigned. WebView2 is required. No workspace schema change is introduced; Android is unchanged.
+Close Your Brain before running Your Brain Setup.exe, or use the portable Your Brain.exe. Both use the existing database. These Windows builds are unsigned. WebView2 is required. No workspace schema change is introduced. Android keeps the same features and now uses the shared 1.8.0 version with a higher version code for in-place updates. GitHub releases contain one ZIP with the Windows installer, portable Windows package and signed Android ARM64 APK, plus instructions and checksums.
 
 55 Rust/Node tests pass; eight existing cloud/environment-dependent tests are skipped. Tests include request construction, exact source/context preservation, free-model allowlisting, settings persistence, malformed/incomplete response rejection and a local HTTP mock. Browser checks with synthetic documents cover generation without mutation, one-time prompts/model selection, rejection, acceptance affecting only the target, one-step Undo, save-failure rollback/retry, masked key setup, focused-reference rewriting, closing during generation and generation errors. Live OpenRouter inference was not exercised without a user-supplied key.
 

@@ -1,0 +1,82 @@
+name: Android package
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/output/android-target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android tools
+        run: sdkmanager 'platforms;android-35' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> ../output/android-target
+          shared-key: android-arm64
+      - name: Build shared Rust library
+        run: |
+          toolchain="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$toolchain/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$toolchain/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384'
+          cargo build --release --locked --manifest-path src-tauri/core/Cargo.toml --target aarch64-linux-android
+          mkdir -p android-proof/src/main/jniLibs/arm64-v8a
+          cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libyour_brain_core.so" android-proof/src/main/jniLibs/arm64-v8a/
+      - name: Build Android test app
+        if: ${{ !inputs.release }}
+        run: gradle -p android-proof assembleDebug lintDebug --console plain
+      - name: Build signed Android release
+        if: inputs.release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          YB_SIGN_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          YB_SIGN_STORE: ${{ runner.temp }}/mobile-signing.p12
+        run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$YB_SIGN_PASS" || { echo 'Android release signing secrets are missing'; exit 1; }
+          trap 'rm -f "$YB_SIGN_STORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$YB_SIGN_STORE"
+          gradle -p android-proof assembleRelease lintRelease --console plain
+      - name: Verify and stage APK
+        env:
+          IS_RELEASE: ${{ inputs.release }}
+        run: |
+          mkdir -p artifacts
+          if [ "$IS_RELEASE" = true ]; then variant=release; name=Your-Brain_android-arm64.apk; else variant=debug; name=Your-Brain_android-arm64_TEST.apk; fi
+          mapfile -t apks < <(find "android-proof/build/outputs/apk/$variant" -maxdepth 1 -name '*.apk')
+          test "${#apks[@]}" = 1
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "${apks[0]}"
+          cp "${apks[0]}" "artifacts/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 14

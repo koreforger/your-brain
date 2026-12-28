@@ -2,6 +2,8 @@ plugins {
     id 'com.android.application' version '8.5.2'
     id 'org.jetbrains.kotlin.android' version '2.0.21'
 }
+def appVersion = new groovy.json.JsonSlurper().parse(file('../package.json')).version
+def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
 android {
     namespace 'app.yourbrain.proof'
     compileSdk 35
@@ -10,8 +12,8 @@ android {
         applicationId 'app.yourbrain.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 160
-        versionName '1.6.0'
+        versionCode versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+        versionName appVersion
         manifestPlaceholders = [appTitle:"Your Brain"]
         ndk { abiFilters 'arm64-v8a' }
     }
@@ -41,4 +43,9 @@ android {
 dependencies {
     implementation 'androidx.work:work-runtime:2.9.1'
     implementation 'io.noties.markwon:core:4.6.2'
+}
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name == 'assembleRelease' || it.name == 'bundleRelease' } && !System.getenv('YB_SIGN_STORE')) {
+        throw new GradleException('Release builds require the existing Android signing key')
+    }
 }
