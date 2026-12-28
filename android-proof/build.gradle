@@ -41,6 +41,7 @@ android {
     packaging { jniLibs { useLegacyPackaging = true } }
 }
 dependencies {
+    implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.work:work-runtime:2.9.1'
     implementation 'io.noties.markwon:core:4.6.2'
 }

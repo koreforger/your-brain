@@ -14,6 +14,7 @@ import android.text.TextUtils
 import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
+import androidx.core.content.ContextCompat
 import io.noties.markwon.Markwon
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -105,8 +106,7 @@ class MainActivity : Activity() {
         toolbar=column()
         frame.pack(toolbar);frame.pack(message); frame.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(frame)
-        if(Build.VERSION.SDK_INT>=33) registerReceiver(refresh,IntentFilter(updated),Context.RECEIVER_NOT_EXPORTED)
-        else registerReceiver(refresh,IntentFilter(updated))
+        ContextCompat.registerReceiver(this, refresh, IntentFilter(updated), ContextCompat.RECEIVER_NOT_EXPORTED)
         reload()
     }
     override fun onResume() { super.onResume(); if(selected.isNotEmpty()) command("open",selected) }
