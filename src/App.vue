@@ -2,6 +2,9 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { ChevronDown, ChevronRight, CircleAlert, FileText, GitFork, Lightbulb, Plus, RefreshCw, Search } from '@lucide/vue'
+import AiSettings from './components/AiSettings.vue'
+import WorkspaceSettings from './components/WorkspaceSettings.vue'
+import DailyChecklist from './components/DailyChecklist.vue'
 import ShortcutGuide from './components/ShortcutGuide.vue'
 import WorkspaceDialog from './components/WorkspaceDialog.vue'
 import { listen } from '@tauri-apps/api/event'
@@ -26,6 +29,8 @@ import NeuralSky from './components/NeuralSky.vue'
 import brain from './assets/neural.png'
 
 const titles = {
+  ai: 'AI rewriting',
+  workspaces: 'Workspace settings',
   links: 'Relevant thoughts',
   thought: 'New thought',
   find: 'Switch thought',
@@ -44,6 +49,8 @@ const name = ref('')
 const input = ref<HTMLInputElement>()
 const { state, active, load, switchTo, create, pending, error, newThought, openThought, leaveThought, deleteThought, changePanel } = useWorkspaces()
 const editor = ref<InstanceType<typeof WritingDesk>>()
+const checklist = ref<InstanceType<typeof DailyChecklist>>()
+const dailyVisible = ref(false)
 const note = computed(() => state.value?.editor)
 const visibility = ref<Record<string, boolean>>({})
 const showCompleted = computed(() => {
@@ -58,7 +65,7 @@ function rememberVisibility(value: boolean) {
 const navigating = ref(false)
 const exportId = ref('')
 const exporting = ref(false)
-const busy = computed(() => exporting.value || pending.value || navigating.value || !!editor.value?.working)
+const busy = computed(() => exporting.value || pending.value || navigating.value || !!editor.value?.working || !!checklist.value?.working)
 const dataVersion = ref(0)
 const { cloud, remotes, operation, problem: syncProblem, label: cloudLabel, run: sync, connection, connectionError, verify } = useCloud(
   () => state.value?.activeId,
@@ -185,6 +192,11 @@ function save() {
   navigate(() => panel.value === 'thought' ? newThought(name.value) : create(name.value))
 }
 
+async function toggleDaily() {
+  dailyVisible.value = !dailyVisible.value
+  if (dailyVisible.value) await checklist.value?.focus()
+  else restoreFocus()
+}
 const prefix = ref<'KeyT'|'KeyD'>()
 let timer: number | undefined
 let started = 0
@@ -256,9 +268,22 @@ function shortcut(event: KeyboardEvent) {
     cancelChord()
     return
   }
+  if (event.ctrlKey && event.altKey && !event.shiftKey && (event.code === 'KeyP' || event.key.toLowerCase() === 'p')) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (!event.repeat) void toggleDaily()
+    return
+  }
   if (chord(event)) {
     event.preventDefault()
     event.stopImmediatePropagation()
+    return
+  }
+  if (event.ctrlKey && !event.shiftKey && !event.altKey && (/^Digit[1-9]$/.test(event.code) || /^[1-9]$/.test(event.key))) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const workspace = state.value?.workspaces[Number(/^[1-9]$/.test(event.key) ? event.key : event.code.slice(-1))-1]
+    if (workspace && workspace.id !== state.value?.activeId && !event.repeat) void navigate(() => switchTo(workspace.id))
     return
   }
   if (event.altKey) return
@@ -304,9 +329,10 @@ function shortcut(event: KeyboardEvent) {
       event.preventDefault()
       event.stopImmediatePropagation()
       if (!event.repeat) void navigate(leaveThought)
-    } else if (event.code === 'KeyN') {
+    } else if (event.code === 'KeyN' || event.key.toLowerCase() === 'n') {
       event.preventDefault()
-      show('thought')
+      if (note.value) editor.value?.newFile()
+      else show('thought')
     } else if (event.code === 'KeyK') {
       event.preventDefault()
       show('find')
@@ -367,18 +393,19 @@ onUnmounted(() => {
 
 <template>
   <div class="shell" :style="colours(target?.id)">
-    <TitleBar :cloud-label="cloudLabel" @cloud="show('sync')" @keys="show('keys')" @appearance="show('settings')">
-      <div v-if="active" class="crumbs">
+    <TitleBar :cloud-label="cloudLabel" :daily-visible="dailyVisible" @cloud="show('sync')" @keys="show('keys')" @appearance="show('settings')" @today="toggleDaily">
+      <div v-if="active" class="crumbs workspace-crumbs">
         <ChevronRight :size="14" />
-        <button v-if="note" title="Back to workspace (CTRL+Backspace)" @click="navigate(leaveThought)"><span>{{ active.name }}</span></button>
-        <button v-else title="Switch workspace (Ctrl+Shift+K)" @click="show('switch')"><span>{{ active.name }}</span><ChevronDown :size="14" /></button>
+        <nav class="workspace-list" aria-label="Workspaces">
+          <button v-for="(workspace,index) in state?.workspaces" :key="workspace.id" :aria-current="workspace.id === state?.activeId ? 'page' : undefined" :disabled="busy" :title="workspace.name + (index < 9 ? ' (Ctrl+' + (index+1) + ')' : '') + ' · Right-click to manage workspaces'" @click="workspace.id === state?.activeId ? note && navigate(leaveThought) : navigate(() => switchTo(workspace.id))" @contextmenu.prevent="show('switch')"><span>{{ workspace.name }}</span></button>
+        </nav>
         <template v-if="note">
           <ChevronRight :size="14" />
-          <button class="current" title="Switch thought (Ctrl+K) · Right-click for relevant thoughts" @click="show('find')" @contextmenu.prevent="show('links')"><span>{{ note.title }}</span><ChevronDown :size="14" /></button>
+          <button class="current thought-crumb" title="Switch thought (Ctrl+K) · Right-click for relevant thoughts" @click="show('find')" @contextmenu.prevent="show('links')"><span>{{ note.title }}</span><ChevronDown :size="14" /></button>
         </template>
-
       </div>
     </TitleBar>
+    <DailyChecklist ref="checklist" :visible="dailyVisible" @close="dailyVisible = false; restoreFocus()" />
     <WritingDesk v-if="note" :key="note.thoughtId + dataVersion" ref="editor" :session="note" :commit="changePanel" :inert="navigating" @remind="remind()" @home="navigate(leaveThought)" @relevants="show('links')" @export="startExport(note.thoughtId)" />
     <main v-else>
       <NeuralSky v-if="!state?.thoughts" />
@@ -440,8 +467,12 @@ onUnmounted(() => {
           @open="id => navigate(() => openThought(id))" @create="title => show('thought', title)" />
         <p v-if="error" class="problem" role="alert">{{ error }}</p>
       </template>
+      <AiSettings v-else-if="panel === 'ai'" />
+      <WorkspaceSettings v-else-if="panel === 'workspaces'" :count="state?.workspaces.length ?? 0" @manage="show('switch')" />
       <div v-else-if="panel === 'settings'" class="choices">
         <button class="choice" autofocus @click="show('appearance')"><span>Appearance</span><kbd>CTRL+SHIFT+A</kbd></button>
+        <button class="choice" @click="show('ai')"><span>AI rewriting</span><ChevronRight :size="16" /></button>
+        <button class="choice" @click="show('workspaces')"><span>Workspaces</span><ChevronRight :size="16" /></button>
         <button class="choice" @click="show('sync')"><span>Workspace sync &amp; devices</span><ChevronRight :size="16" /></button>
       </div>
       <ShortcutGuide v-else-if="panel==='keys'" :editor="!!note"/>
@@ -454,5 +485,13 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
+.workspace-crumbs { flex:0 1 auto; overflow:hidden; }
+.workspace-crumbs > svg { flex:none; }
+.workspace-list { display:flex; align-items:center; gap:3px; flex:0 1 auto; min-width:0; }
+.workspace-list button { flex:0 1 auto; max-width:145px; min-width:0; height:28px; padding:0 9px; gap:0; border:1px solid #ffffff36; border-radius:14px; background:#ffffff04; }
+.workspace-list button:hover { border-color:#ffffff5c; background:#ffffff0b; }
+.workspace-list button span { min-width:0; max-width:none; }
+.workspace-list button[aria-current] { color:var(--accent); background:#a6b7ff18; border-color:var(--accent); }
+.thought-crumb { flex:0 1 auto; max-width:220px; height:28px; border:1px solid #ffffff24; border-radius:14px; }
 .key-hint { position:fixed; z-index:50; bottom:24px; left:50%; transform:translateX(-50%); background:#191f36; border:1px solid #a5baff44; border-radius:12px; padding:10px 16px; color:#dae0ff; pointer-events:none; box-shadow:0 10px 35px #0006; font-size:13px; white-space:pre; }
 </style>

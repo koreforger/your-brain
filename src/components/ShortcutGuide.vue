@@ -8,12 +8,12 @@ const groups = {
   ],
   Editor: [
     ['Return to workspace','CTRL+Backspace'],['Save all open documents','CTRL+S'],['Find and replace','CTRL+F'],['Next / previous match','F3 / SHIFT+F3'],
-    ['Insert date','CTRL+D+D'],['Insert timestamp','CTRL+D+T'],['Edit / preview','CTRL+SHIFT+P'],['New document','CTRL+SHIFT+D'],
-    ['Switch document','CTRL+O'],['Open beside','CTRL+SHIFT+B'],['Close panel','CTRL+W'],['Focus panel','CTRL+1–4'],['Next panel','CTRL+Tab'],
+    ['Insert date','CTRL+D+D'],['Insert timestamp','CTRL+D+T'],['Edit / preview','CTRL+SHIFT+P'],['New document','CTRL+N / CTRL+SHIFT+D'],
+    ['Switch document','CTRL+O'],['Open beside','CTRL+SHIFT+B'],['Close panel','CTRL+W'],['Focus panel','CTRL+ALT+1–4'],['Next panel','CTRL+Tab'],
     ['Previous panel','CTRL+SHIFT+Tab'],['Maximise / restore','F11'],['Rename document','F2'],['Delete document','CTRL+SHIFT+Del'],['Relevant thoughts','CTRL+SHIFT+L']
   ],
   App: [
-    ['Workspaces','CTRL+SHIFT+K'],['New workspace','CTRL+SHIFT+N'],['Rename in Workspaces','F2'],['Delete in Workspaces','Delete'],
+    ['Daily checklist','CTRL+ALT+P'],['Switch workspace by number','CTRL+1–9'],['Workspaces','CTRL+SHIFT+K'],['New workspace','CTRL+SHIFT+N'],['Rename in Workspaces','F2'],['Delete in Workspaces','Delete'],
     ['Settings','CTRL+,'],['Appearance','CTRL+SHIFT+A'],['Sync current workspace','CTRL+SHIFT+Y'],['Bring app forward','CTRL+ALT+Z'],
     ['Actions menu','SHIFT+F10'],['Keyboard shortcuts','F1'],['Close dialog','Esc']
   ]

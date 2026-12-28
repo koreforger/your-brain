@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
+import { aiModels, type AiSettings } from '../ai'
+import { message } from '../thoughts'
+
+const props = defineProps<{ initial?: AiSettings; continueLabel?: string }>()
+const emit = defineEmits<{ saved: [settings: AiSettings] }>()
+const settings = ref<AiSettings>()
+const model = ref<string>(aiModels[0].id)
+const prompt = ref('')
+const key = ref('')
+const busy = ref(false)
+const error = ref('')
+const saved = ref(false)
+function apply(value: AiSettings) {
+  settings.value = value
+  model.value = value.model
+  prompt.value = value.prompt
+}
+async function load() {
+  busy.value = true
+  error.value = ''
+  try { apply(props.initial ?? await invoke<AiSettings>('ai_settings')) }
+  catch (e) { error.value = message(e) }
+  finally { busy.value = false }
+}
+async function save(clearKey = false) {
+  if (busy.value || !settings.value || !prompt.value.trim()) return
+  busy.value = true
+  error.value = ''
+  saved.value = false
+  try {
+    const result = await invoke<AiSettings>('save_ai_settings', {
+      model:model.value, prompt:prompt.value, key:clearKey ? null : key.value || null, clearKey,
+    })
+    key.value = ''
+    apply(result)
+    saved.value = true
+    if (!clearKey) emit('saved',result)
+  } catch (e) { error.value = message(e) }
+  finally { busy.value = false }
+}
+onMounted(load)
+</script>
+
+<template>
+  <form class="ai-settings" @submit.prevent="save()">
+    <p>Rewrites use OpenRouter. The focused document and every other open document are sent to OpenRouter and its model provider. Other files in the thought are not included.</p>
+    <template v-if="settings">
+      <label for="openrouter-key">OpenRouter API key</label>
+      <input id="openrouter-key" v-model="key" type="password" maxlength="4096" autocomplete="off" spellcheck="false" :disabled="busy" :placeholder="settings.hasKey ? 'Key saved · enter a replacement if needed' : 'Paste your OpenRouter API key'" @input="saved = false" />
+      <p class="hint">{{ settings.hasKey ? 'A key is saved in Windows Credential Manager.' : 'The key will be stored in Windows Credential Manager.' }} It stays on this PC and is not synced with notes.</p>
+      <label for="ai-model">Free model</label>
+      <select id="ai-model" v-model="model" :disabled="busy" @change="saved = false"><option v-for="item in aiModels" :key="item.id" :value="item.id">{{ item.label }}</option></select>
+      <label for="ai-prompt">Default rewrite prompt</label>
+      <textarea id="ai-prompt" v-model="prompt" rows="8" maxlength="16000" :disabled="busy" @input="saved = false"></textarea>
+      <button type="button" class="reset" :disabled="busy" @click="prompt = settings.defaultPrompt; saved = false">Reset prompt</button>
+      <p class="hint">You can adjust this prompt for one attempt in the rewrite review. No document changes until you accept a proposal.</p>
+      <p v-if="saved" role="status">AI settings saved.</p>
+      <div class="form-buttons">
+        <button v-if="settings.hasKey" type="button" class="secondary" :disabled="busy" @click="save(true)">Remove saved key</button>
+        <button class="primary" :disabled="busy || !prompt.trim() || (!!continueLabel && !settings.hasKey && !key.trim())">{{ busy ? 'Saving…' : continueLabel || 'Save AI settings' }}</button>
+      </div>
+    </template>
+    <p v-else-if="busy" role="status">Loading AI settings…</p>
+    <p v-if="error" class="problem" role="alert">{{ error }} <button v-if="!settings" type="button" @click="load">Retry</button></p>
+  </form>
+</template>
+
+<style scoped>
+p { color:#b2bdd4; font-size:13px; line-height:1.5; }
+.hint { font-size:12px; color:#929fbd; }
+select,textarea { width:100%; padding:10px; border:1px solid #ffffff24; border-radius:9px; background:#0b0f1b; color:#eef1fc; font:inherit; }
+select { margin-bottom:15px; color-scheme:dark; }
+textarea { resize:vertical; min-height:120px; max-height:30vh; user-select:text; }
+.reset { color:var(--accent); font-size:12px; padding:6px 0; }
+.problem { color:#ffb3b7; }
+</style>

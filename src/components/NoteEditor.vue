@@ -5,11 +5,12 @@ import { openSearchPanel, closeSearchPanel } from '@codemirror/search'
 import { Bell, Search, Ellipsis, Trash2 } from '@lucide/vue'
 import { Check, ChevronDown, Code2, Copy, Download, Eye, FilePlus2, FileText, Link2, Maximize2, Minimize2,
   PanelRightOpen, Pencil, Redo2, Replace, Undo2, X } from '@lucide/vue'
-import { undo, redo, undoDepth, redoDepth } from '@codemirror/commands'
+import { undo, redo, undoDepth, redoDepth, isolateHistory } from '@codemirror/commands'
 import { writingExtensions } from '../editor'
 import { useAutosave } from '../autosave'
 import { previewMarkdown } from '../preview'
 import type { EditorNote } from '../workspaces'
+import { canApplyRewrite } from '../ai'
 import ContextMenu from './ContextMenu.vue'
 
 const props = defineProps<{ note: EditorNote; index: number; count: number; maximized: boolean; active: boolean }>()
@@ -142,7 +143,28 @@ onBeforeUnmount(() => {
   window.removeEventListener('blur', flush)
   view.destroy()
 })
-defineExpose({ flush, focus, toggleMode, stamp, showMenu })
+async function applyRewrite(original: string, markdown: string) {
+  const current = view.state.doc.toString()
+  if (!canApplyRewrite(current, original, markdown)) {
+    throw new Error('The document changed after this rewrite started. Discard this proposal and request a new rewrite to preserve your latest edits.')
+  }
+  if (!await flush()) throw new Error(problem.value || 'Save the original document before accepting a rewrite.')
+  if (current !== markdown) {
+    view.dispatch({ changes:{from:0,to:view.state.doc.length,insert:markdown}, selection:{anchor:0},
+      annotations:isolateHistory.of('full'), userEvent:'input.ai' })
+    if (mode.value === 'preview') html.value = previewMarkdown(markdown)
+  }
+  if (!await flush()) {
+    const reason = problem.value || 'Could not save the rewrite.'
+    if (current !== markdown) {
+      undo(view)
+      if (mode.value === 'preview') html.value = previewMarkdown(view.state.doc.toString())
+    }
+    throw new Error(reason + ' The editor has kept the original text; the proposal is still available here.')
+  }
+  if (mode.value === 'raw') await toggleMode()
+}
+defineExpose({ flush, focus, toggleMode, stamp, showMenu, applyRewrite })
 </script>
 
 <template>

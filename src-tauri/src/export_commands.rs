@@ -7,6 +7,74 @@ use std::{
 };
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+#[tauri::command]
+pub async fn export_document(
+    app: AppHandle,
+    window: WebviewWindow,
+    id: String,
+) -> Result<Option<String>> {
+    let (title, markdown): (String, String) = with_db(app, move |db| {
+        Ok(db.query_row(
+            "SELECT title,markdown FROM documents WHERE id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    })
+    .await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let stem = title.strip_suffix(".md").unwrap_or(&title);
+        let safe = format!("{}.md", export_service::component(stem));
+        let Some(path) = rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title("Export Markdown document")
+            .add_filter("Markdown", &["md"])
+            .set_file_name(&safe)
+            .save_file()
+        else {
+            return Ok(None);
+        };
+        write_markdown(&path, &markdown).map_err(|e| AppError::new("write", e.to_string()))?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| AppError::new("worker", e.to_string()))?
+}
+
+fn write_markdown(path: &std::path::Path, markdown: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut stage = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Choose a destination folder",
+        )
+    })?)?;
+    stage.write_all(markdown.as_bytes())?;
+    stage.as_file().sync_all()?;
+    stage.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod document_tests {
+    use super::*;
+    #[test]
+    fn exports_exact_markdown_and_replaces_only_the_selected_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Note.md");
+        let other = dir.path().join("Other.md");
+        std::fs::write(&other, "keep").unwrap();
+        write_markdown(&path, "# Café\r\n\n- [ ] Call\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "# Café\r\n\n- [ ] Call\n"
+        );
+        write_markdown(&path, "updated").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "updated");
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "keep");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+}
+
 #[derive(Default)]
 pub struct Exports(Mutex<Option<Job>>);
 

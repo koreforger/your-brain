@@ -3,8 +3,8 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Minus, Square, X, Copy, Settings2, Keyboard, Cloud, CloudAlert } from '@lucide/vue'
 
-defineProps<{ cloudLabel: string }>()
-defineEmits<{ appearance: []; keys: []; cloud: [] }>()
+defineProps<{ cloudLabel: string; dailyVisible: boolean }>()
+defineEmits<{ appearance: []; keys: []; cloud: []; today: [] }>()
 const desktop = getCurrentWindow()
 const maximized = ref(false)
 let stop: (() => void) | undefined
@@ -39,6 +39,7 @@ onUnmounted(() => {
     <button class="icon-button" aria-label="Application settings" title="Application settings (CTRL+,)" @click="$emit('appearance')">
       <Settings2 :size="18" />
     </button>
+    <button class="today" :aria-pressed="dailyVisible" title="Daily checklist (Ctrl+Alt+P)" @click="$emit('today')">Today</button>
     <span class="divider"></span>
     <button class="window" title="Minimize" aria-label="Minimize" @click="desktop.minimize()"><Minus :size="16" /></button>
     <button class="window" :title="maximized ? 'Restore' : 'Maximize'" :aria-label="maximized ? 'Restore' : 'Maximize'" @click="desktop.toggleMaximize()">
@@ -65,13 +66,15 @@ header {
   letter-spacing: -.35px;
 }
 img { width: 25px; filter: hue-rotate(var(--shift)); }
-.drag { height: 100%; flex: 1; min-width: 32px; }
+.drag { height: 100%; flex: 1; min-width: 12px; }
+.today { flex:none; height:30px; padding:0 8px; color:#b7bbcd; font-size:12px; }
+.today:hover,.today[aria-pressed=true] { color:var(--accent); background:#a6b7ff18; }
 .window, .icon-button { flex-shrink: 0; }
 .sync { font-size: 12px; font-weight: 450; color: #aab3cb; gap: 7px; }
-@media(min-width: 880px) {
+@media(min-width: 1200px) {
   .sync { width: auto; padding: 0 10px; margin-right: 4px; }
 }
-@media(max-width: 879px) { .sync span { display: none; } }
+@media(max-width: 1199px) { .sync span { display: none; } }
 .divider { height: 16px; width: 1px; margin: 0 8px; background: #ffffff1c; }
 .window {
   height: 100%;

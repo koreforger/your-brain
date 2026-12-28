@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { message } from '../thoughts'
 import type { EditorSession, PanelChange } from '../workspaces'
+import AiRewrite from './AiRewrite.vue'
+import ThoughtFiles from './ThoughtFiles.vue'
 import DocumentDialog from './DocumentDialog.vue'
 import NoteEditor from './NoteEditor.vue'
 
@@ -25,6 +27,7 @@ const active = ref(props.session.panels[0]!.documentId)
 const maximized = ref('')
 const working = ref(false)
 const dialog = ref<{ slot: number; action: DialogAction; closingPrimary?: boolean }>()
+const aiDocument = ref('')
 const failure = ref('')
 const splitError = ref('')
 const tones = ['var(--accent)', '#7cdad0', '#c6a3fc', '#efb58f']
@@ -141,7 +144,7 @@ async function dismiss() {
   focus()
 }
 function action(slot: number, command: DialogAction | 'maximize' | 'close' | 'relevants' | 'remind' | 'export') {
-  if (working.value || dialog.value || desk.value?.inert) return
+  if (working.value || dialog.value || desk.value?.closest('[inert]')) return
   const panel = props.session.panels[slot]
   if (!panel) return
   active.value = panel.documentId
@@ -169,27 +172,69 @@ function selectPanel(id: string) {
   if (maximized.value) maximized.value = id
   void nextTick(() => { active.value = id; focus() })
 }
+async function rewrite() {
+  if (working.value || dialog.value || aiDocument.value || desk.value?.closest('[inert]')) return
+  const id = active.value
+  working.value = true
+  failure.value = ''
+  try {
+    if (!await flush()) return
+    aiDocument.value = id
+  } finally { working.value = false }
+}
+async function acceptRewrite(original: string, markdown: string) {
+  const pane = panes.get(aiDocument.value)
+  if (!pane) throw new Error('The original document is no longer open. Discard this proposal and open it again.')
+  working.value = true
+  try { await pane.applyRewrite(original, markdown) }
+  finally { working.value = false }
+}
+async function closeRewrite() {
+  aiDocument.value = ''
+  await nextTick()
+  focus()
+}
+async function openFile(id: string) {
+  if (working.value || desk.value?.closest('[inert]')) return
+  if (props.session.panels.some(p => p.documentId === id)) return selectPanel(id)
+  await change(0, { action:'show', id })
+}
+const fileNotice = ref('')
+async function saveFile(id: string) {
+  if (working.value || desk.value?.closest('[inert]')) return
+  working.value = true
+  fileNotice.value = ''
+  try {
+    if (!await flush()) return
+    const path = await invoke<string | null>('export_document', { id })
+    if (path) fileNotice.value = 'Saved Markdown: ' + path
+  } catch (e) { failure.value = message(e) }
+  finally { working.value = false }
+}
+function newFile() { action(0, 'create') }
 function stamp(time: boolean) { panes.get(active.value)?.stamp(time) }
 function shortcut(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
-    working.value || desk.value?.inert || document.querySelector('dialog[open]')) return
+  if (event.target instanceof Element && event.target.closest('.daily')) return
+  if (event.defaultPrevented || event.isComposing || event.metaKey ||
+    working.value || desk.value?.closest('[inert]') || document.querySelector('dialog[open]')) return
   const slot = props.session.panels.findIndex(p => p.documentId === active.value)
   if (slot < 0) return
   const pane = panes.get(active.value)
   const ctrl = event.ctrlKey && !event.shiftKey
-  if (event.ctrlKey && event.key === 'Tab') {
+  if (event.ctrlKey && !event.altKey && event.key === 'Tab') {
     event.preventDefault()
     const panels = props.session.panels
     const next = (slot + (event.shiftKey ? -1 : 1) + panels.length) % panels.length
     selectPanel(panels[next]!.documentId)
     return
   }
-  if (ctrl && /^Digit[1-4]$/.test(event.code)) {
+  if (ctrl && event.altKey && /^Digit[1-4]$/.test(event.code)) {
     event.preventDefault()
     const target = props.session.panels[Number(event.code.slice(-1))-1]
     if (target) selectPanel(target.documentId)
     return
   }
+  if (event.altKey) return
   if (ctrl && ['KeyW','KeyO'].includes(event.code)) {
     event.preventDefault()
     action(slot,event.code === 'KeyW' ? 'close' : 'replace')
@@ -237,10 +282,12 @@ onBeforeUnmount(() => {
   observer.disconnect()
   window.removeEventListener('keydown', shortcut, true)
 })
-defineExpose({ flush, focus, working, stamp })
+defineExpose({ flush, focus, working, stamp, newFile })
 </script>
 
 <template>
+  <div class="writing-area">
+  <ThoughtFiles :session="session" :busy="working" :active-title="session.panels.find(p => p.documentId === active)?.documentTitle" @ai="rewrite" @open="openFile" @create="action(0,'create')" @export="emit('export')" @save="saveFile" />
   <div ref="desk" class="desk" :class="{ columns: count >= 2, rows: count >= 3, three: count === 3 }"
     :style="{ '--x': position.x * 100 + '%', '--y': position.y * 100 + '%' }">
     <NoteEditor v-for="(panel,i) in session.panels" :key="panel.documentId"
@@ -257,14 +304,18 @@ defineExpose({ flush, focus, working, stamp })
       title="Drag to resize · Double-click to reset"
       @pointerdown="start" @pointermove="drag($event, axis)" @lostpointercapture="saveSplits"
       @dblclick="setSplit(axis, .5); saveSplits()" @keydown="adjust($event, axis)"></div>
+    <AiRewrite v-if="aiDocument" :thought="session.thoughtId" :document="aiDocument" :accept="acceptRewrite" @close="closeRewrite" />
     <DocumentDialog v-if="dialog" v-bind="dialog" :session="session" :busy="working" :failure="failure"
       @close="dismiss" @focus="selectPanel" @change="change" @home="dialog = undefined; emit('home')" />
+    <button v-if="fileNotice" class="navigation-error" @click="fileNotice = ''">{{ fileNotice }} · Dismiss</button>
     <button v-if="splitError" class="navigation-error" @click="saveSplits">{{ splitError }} · Retry</button>
     <button v-else-if="failure && !dialog" class="navigation-error" @click="failure = ''">{{ failure }} · Dismiss</button>
+  </div>
   </div>
 </template>
 
 <style scoped>
+.writing-area { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; min-width:0; overflow:hidden; }
 .desk {
   min-width: 0; min-height: 0; display: grid; position: relative; isolation: isolate; overflow: hidden;
   grid-template: minmax(0,1fr) / minmax(0,1fr); gap: 1px; background: #303648;

@@ -143,6 +143,14 @@ impl Setting {
     pub(super) fn client(&self) -> Result<Client> {
         build(self.routes()?)
     }
+    pub fn client_for_host(&self, host: &'static str) -> Result<Client> {
+        let route = match self {
+            Self::Direct => None,
+            Self::Manual { address } => Some(parse_address(address, true)?),
+            Self::System => windows_route(host)?,
+        };
+        build(vec![(host, route)])
+    }
     pub fn check(&self) -> Result<String> {
         let routes = self.routes()?;
         let proxied = routes.iter().filter(|(_, route)| route.is_some()).count();

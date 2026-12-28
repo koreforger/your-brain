@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { X } from '@lucide/vue'
 
-defineProps<{ title: string; busy?: boolean }>()
+defineProps<{ title: string; busy?: boolean; wide?: boolean }>()
 const emit = defineEmits<{ dismiss: [] }>()
 const dialog = ref<HTMLDialogElement>()
 
@@ -15,7 +15,7 @@ onBeforeUnmount(() => dialog.value?.close())
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="dialog-title" @cancel.prevent="!busy && dismiss()"
+  <dialog ref="dialog" :class="{wide}" aria-labelledby="dialog-title" @cancel.prevent="!busy && dismiss()"
     @click.self="!busy && dismiss()">
     <div class="sheet">
       <header>
@@ -39,6 +39,7 @@ dialog {
   box-shadow: 0 25px 100px #0009, inset 0 1px #ffffff06;
 }
 .sheet { padding: 24px; }
+dialog.wide { width:min(1100px,95vw); }
 dialog::backdrop { background: #03050c9e; backdrop-filter: blur(12px); }
 header { display: flex; align-items: center; justify-content: space-between; margin: -4px -6px 20px 0; }
 h2 { font-size: 20px; margin: 0; letter-spacing: -.65px; font-weight: 570; }

@@ -5116,9 +5116,10 @@ dependencies = [
 
 [[package]]
 name = "your-brain"
-version = "1.6.1"
+version = "1.8.0"
 dependencies = [
  "percent-encoding",
+ "reqwest 0.13.5",
  "rfd",
  "rusqlite",
  "serde",
@@ -5131,12 +5132,13 @@ dependencies = [
  "tauri-plugin-window-state",
  "tempfile",
  "uuid",
+ "windows-sys 0.61.2",
  "your-brain-core",
 ]
 
 [[package]]
 name = "your-brain-core"
-version = "1.6.1"
+version = "1.8.0"
 dependencies = [
  "base64 0.21.7",
  "flate2",

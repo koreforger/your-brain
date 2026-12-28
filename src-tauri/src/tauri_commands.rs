@@ -48,7 +48,11 @@ pub async fn load_workspace(app: AppHandle) -> Result<WorkspaceState> {
 
 #[tauri::command]
 pub async fn create_workspace(app: AppHandle, name: String) -> Result<WorkspaceState> {
-    with_db(app, move |db| workspace_service::create(db, &name)).await
+    let folder = app.path().app_local_data_dir().map_err(|e| AppError::new("settings", e.to_string()))?;
+    with_db(app, move |db| {
+        crate::workspace_settings::ensure_room(db, crate::workspace_settings::read(&folder)?)?;
+        workspace_service::create(db, &name)
+    }).await
 }
 
 #[tauri::command]

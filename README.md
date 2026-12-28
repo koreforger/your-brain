@@ -3,15 +3,31 @@
 An offline-first Markdown workspace for Windows with a native Android companion and optional Firebase sync.
 [Product specification](Your_Brain_Product_and_Technical_Specification.md)
 
-## Windows release 1.6.1
+## Windows release 1.8.0
 
-Keyboard shortcuts and workspace sync each have one button in the title bar. The thought list now uses the full height of the workspace.
+The new **AI** button in the file toolbar rewrites the focused document through OpenRouter, with other open documents as context. Compare the proposal with the original before accepting. Configure the key, free Gemma model and default prompt under **Application Settings → AI rewriting**.
 
-Local 64-bit Windows releases are kept in `release/1.6.1` outside Git. Run **Your Brain.exe** directly, or close it and use **Your Brain Setup.exe** for a per-user installation. Both use the same local database. The standalone executable requires Microsoft Edge WebView2. The installer can download WebView2 when it is missing. These local builds are unsigned.
+The title bar shows every workspace between Your Brain and the current thought, highlighting the active workspace. There is no separate workspace row. Use Ctrl+1–9 to switch by number; Ctrl+Alt+1–4 now focuses editor panels. Workspace names share the title bar width, with long names shortened on screen and their full names in tooltips. The default maximum is five; change it in Application settings → Workspaces. Existing workspaces remain visible if the limit is lowered. Right-click a workspace or press Ctrl+Shift+K to manage workspaces. Switching saves pending note edits and restores the destination workspace.
+
+The editor lists all files owned by the current thought above the panels. Press Ctrl+N or click + New file to create a file. Click a file to open it, use its download button to save an individual `.md` file, or choose **Export thought…** for the existing linked Markdown bundle. Individual exports preserve the saved Markdown exactly and use the Windows Save dialog.
+
+Click **Today**, immediately after Application Settings in the title bar, or press Ctrl+Alt+P to toggle the daily checklist. Add a reminder with Enter, tick it off, or remove it. Change the date or use the arrows to revisit another day; **Today** returns to the current local date. Entries are saved immediately after each action and survive restarts in `daily-checklist.sqlite3` beside the main database. The checklist is shared by all workspaces on this PC and does not sync to other devices. Unsubmitted text stays in the popup while it is hidden.
+
+Local 64-bit Windows releases are kept in `release/1.8.0` outside Git. Run **Your Brain.exe** directly, or close it and use **Your Brain Setup.exe** for a per-user installation. Both use the same local database. The standalone executable requires Microsoft Edge WebView2. The installer can download WebView2 when it is missing. These local builds are unsigned.
 
 The app restores its window size, position and maximised state. Launching a second copy brings the running window forward.
 
 **Update all linked devices to 1.6.0 before using workspace deletion or recovery.** Existing links carry forward. If you run your own Firebase project, publish the included Firestore rules before using these features.
+
+## AI rewriting with OpenRouter
+
+Click **AI** in the existing file toolbar to rewrite the focused document. Pending edits in all panels are saved first. The other open documents are sent as context; unopened files are excluded. An open reference can be the target, so check the document and owner shown in the review.
+
+Add an OpenRouter API key under **Application Settings → AI rewriting**, or enter it when first using AI. The key stays on this PC in Windows Credential Manager and is never included in workspace sync. The default prompt and selected model are stored in `ai-settings.json` beside the database. The model choices are `google/gemma-4-31b-it:free` and `google/gemma-4-26b-a4b-it:free`. There is no automatic switch to paid models. Requests use the app's existing proxy choice, resolved for OpenRouter.
+
+AI sends the focused document and all other open documents to OpenRouter and its model provider. The default prompt asks for professional wording, clear Markdown and preservation of every fact, number, date, link, code sample and qualification. Review the original and proposal side by side; this instruction cannot guarantee the model preserves every fact. You can inspect raw Markdown, discard the proposal, accept it, or change the prompt/model for one attempt and retry. Retries start from the original snapshot; one-time changes do not alter the saved default.
+
+Accept replaces only the target and opens its preview. Switch to raw Markdown and press Ctrl+Z to undo the replacement as one edit while that editor session remains open. Rejection leaves the original unchanged. A changed original blocks acceptance rather than overwriting newer text. Empty or incomplete model responses are not offered for acceptance. Free models may be rate limited or unavailable; choose the other listed model or retry later. Discarding during generation closes the review and ignores the result; it cannot retract text already submitted.
 
 ## Manage workspaces
 
@@ -49,7 +65,7 @@ If a check fails, keep writing. Remote actions remain disabled until the check s
 
 ## Using Your Brain
 
-The shell creates `your-brain` on first launch. Click the workspace name in the title bar to switch or add workspaces. A new thought opens directly in its own raw Markdown document, `Notes.md`. Each workspace remembers its open thought, selection, and scroll position.
+The shell creates `your-brain` on first launch. Click a workspace button in the title bar to switch. Right-click a workspace, or press Ctrl+Shift+K, to manage or add workspaces. A new thought opens directly in its own raw Markdown document, `Notes.md`. Each workspace remembers its open thought, selection, and scroll position.
 
 Return to the workspace to see pinned thoughts followed by recently opened thoughts. Drag pinned rows to reorder them or use CTRL+↑ and CTRL+↓ with focus in the list. Use CTRL+SHIFT+A to assign a colour to the selection, clear an override, or choose the app default. Use the arrow keys and Enter in the colour grid. Click once to select a thought and double-click to write. Switch between Dependencies and Details for the graph or the rendered Markdown excerpt. Search looks for word prefixes in titles, descriptions, document names and Markdown. A partial title also works. Duplicate titles have short IDs. Both the list and the switcher search only the active workspace.
 
@@ -90,7 +106,7 @@ Right-click a thought in the list, a dependency node, or a document title and ch
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+N | Create a thought |
+| Ctrl+N | Create a thought in the workspace; create a file in the editor |
 | Ctrl+K | Search and switch thoughts |
 | Ctrl+F | Search thoughts in the workspace or find text in the active raw Markdown panel |
 | F3 / Shift+F3 | Find the next or previous match in Markdown |
@@ -103,7 +119,7 @@ Right-click a thought in the list, a dependency node, or a document title and ch
 | CTRL+T+P, CTRL+↑ / ↓ | Toggle pin, reorder pinned thoughts |
 | CTRL+T+M, Ctrl+Shift+M | Set a reminder, focus a due reminder |
 | Ctrl+O, Ctrl+W | Switch document, close panel |
-| Ctrl+1–4, Ctrl+Tab / Ctrl+Shift+Tab | Focus by number, next or previous panel |
+| Ctrl+Alt+1–4, Ctrl+Tab / Ctrl+Shift+Tab | Focus by number, next or previous panel |
 | Ctrl+Shift+Delete | Confirm deletion of the selected thought or document |
 | CTRL+D+D | Insert local date, colon and newline |
 | CTRL+D+T | Insert local date and time to the second, colon and newline |
@@ -117,6 +133,8 @@ Right-click a thought in the list, a dependency node, or a document title and ch
 | Ctrl+S | Flush pending edits immediately |
 | Ctrl+Shift+N | New workspace |
 | Ctrl+Shift+K | Switch workspace |
+| Ctrl+1–9 | Switch to the numbered workspace |
+| Ctrl+Alt+P | Show or hide the daily checklist |
 | CTRL+, | Application settings and sync configuration |
 | CTRL+SHIFT+A | Appearance |
 | F1 | Show keyboard shortcuts |
@@ -141,6 +159,25 @@ Use the desktop command for development. The frontend requires Tauri's native br
 | `npm.cmd run package:windows` | Build the executable and a current-user installer in `src-tauri\target\release\bundle\nsis` |
 
 Close the running release executable before rebuilding it on Windows.
+
+## GitHub builds and releases
+
+Ongoing changes are committed and pushed to `develop`; `main` holds the stable code. Keep GitHub updated after each completed, validated change. The repository's `AGENTS.md` records this workflow for future coding sessions.
+
+The **Build** GitHub Actions workflow runs tests and builds Windows x64 packages on every push to `develop` or `main`, and on pull requests targeting either branch. Download the `windows-x64` artifact from the completed run; artifacts are retained for 14 days. It contains an NSIS installer and a portable ZIP. Both are unsigned. The portable executable requires WebView2; the installer can download it.
+
+The **Release** workflow publishes those same binary formats as GitHub Release assets when a version tag is pushed. It checks the version in both npm files, both Cargo manifests and Tauri configuration, and requires matching `Release-VERSION.md` notes before building. No signing secrets are required. GitHub also supplies its standard source archives automatically.
+
+To release a validated commit on `main`, update all version files and release notes, commit and push, then run (replace the version as appropriate):
+
+```powershell
+git switch main
+git pull --ff-only
+git tag v1.8.0
+git push origin v1.8.0
+```
+
+The workflow can also be run manually against an existing version tag. Selecting a branch fails validation to prevent an accidental release. An existing release is never overwritten; use a new version for new binaries. Check the Actions run before sharing a release.
 
 ## Data and architecture
 

@@ -55,7 +55,7 @@ pub struct Snapshot {
 
 // Only one path component is ever derived from a title. Keep space for IDs,
 // extensions and the parent directories on Windows.
-fn component(title: &str) -> String {
+pub(crate) fn component(title: &str) -> String {
     let mut name: String = title
         .trim()
         .chars()

@@ -5,7 +5,7 @@ resolver = "2"
 
 [package]
 name = "your-brain"
-version = "1.6.1"
+version = "1.8.0"
 edition = "2021"
 description = "Local Markdown workspace for developing ideas"
 publish = false
@@ -27,6 +27,10 @@ uuid = { version = "1", features = ["v4"] }
 rfd = "0.17"
 tempfile = "3"
 percent-encoding = "2"
+reqwest = { version="0.13", default-features=false, features= ["blocking", "native-tls", "json"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version="0.61", features= ["Win32_Security_Credentials"] }
 
 [profile.dev]
 debug = 1

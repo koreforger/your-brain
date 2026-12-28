@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
+mod ai_credentials;
 mod sync_host;
 use your_brain_core::{domain, editor_service, layout_service, repository, workspace_service};
+mod workspace_settings;
+mod checklist;
 mod export_commands;
 mod export_service;
 mod preferences;
@@ -32,10 +36,16 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(preferences::setup)
+        .manage(ai::Rewrites::default())
         .manage(export_commands::Exports::default())
         .manage(tauri_commands::Database::default())
         .manage(sync_host::Worker::default())
         .invoke_handler(tauri::generate_handler![
+            ai::ai_settings,
+            ai::save_ai_settings,
+            ai::prepare_ai_rewrite,
+            ai::generate_ai_rewrite,
+            ai::release_ai_rewrite,
             sync_host::cloud,
             #[cfg(windows)]
             sync_host::network_proxy,
@@ -58,6 +68,9 @@ fn main() {
             tauri_commands::list_documents,
             tauri_commands::change_panel,
             tauri_commands::save_splits,
+            workspace_settings::workspace_limit,
+            checklist::daily_checklist,
+            export_commands::export_document,
             export_commands::prepare_export,
             export_commands::choose_export_folder,
             export_commands::export_thought,

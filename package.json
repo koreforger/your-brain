@@ -1,7 +1,7 @@
 {
   "name": "your-brain",
   "private": true,
-  "version": "1.6.1",
+  "version": "1.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "desktop": "tauri dev",
     "release": "tauri build --no-bundle",
     "package:windows": "tauri build --bundles nsis",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml && node --test tests/dependencies.test.mjs tests/reminders.test.mjs tests/status.test.mjs"
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml && node --test tests/dependencies.test.mjs tests/reminders.test.mjs tests/status.test.mjs tests/ai.test.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

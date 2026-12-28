@@ -27,7 +27,7 @@ button svg { pointer-events: none; }
 svg.lucide { stroke-width: 1.7; flex: none; }
 .icon-button { color: #b7bbcd; width: 32px; height: 32px; }
 .icon-button:hover, .choice:hover { color: white; background-color: #ffffff0d; }
-.shell { height: 100dvh; display: grid; grid-template-rows: 49px 1fr; overflow: hidden; }
+.shell { height: 100dvh; display: grid; grid-template-rows: 49px minmax(0,1fr); overflow: hidden; }
 main {
   position: relative;
   isolation: isolate;

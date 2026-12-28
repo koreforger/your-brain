@@ -166,6 +166,12 @@ pub async fn cloud(
             return Err(AppError::new("offline", "Sync is offline. Check the proxy settings and retry."));
         }
         let mut db = repository::open(&folder)?;
+        if matches!(action.as_str(), "join" | "restore") {
+            let active: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=?1 AND archived IS NULL)", [&id], |r| r.get(0))?;
+            if !active {
+                crate::workspace_settings::ensure_room(&db, crate::workspace_settings::read(&folder)?)?;
+            }
+        }
         let result = engine::execute(
             &mut db,
             &mut Session::default(),
