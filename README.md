@@ -14,7 +14,15 @@ I'm not building the iphone app - so if you want one - volunteer.
 An offline-first Markdown workspace for Windows with a native Android companion and optional Firebase sync.
 [Product specification](Your_Brain_Product_and_Technical_Specification.md)
 
-## Windows release 1.10.0
+## Windows and Android release 2.0.0
+
+Cloud notes and names are now encrypted before upload. Create an encrypted group in **Workspace sync & devices**, invite another installation using a QR code or one-time invitation, and share one OpenRouter key across the group. Any trusted device can invite others and create a group recovery kit. Local notes stay readable, with no app lock.
+
+**Existing groups:** update every installation, choose **Devices → Upgrade cloud encryption** on one full-access device, then reinvite the others. Save a recovery kit before replacing or disconnecting your last device. See the [2.0.0 release notes](Release-2.0.0.md) and [encryption and recovery guide](docs/CLOUD-ENCRYPTION.md), including the limits of revocation and the fresh-group procedure after compromise.
+
+Download the [combined Windows and signed Android ZIP from GitHub Releases](https://github.com/koreforger/your-brain/releases/latest).
+
+## Ordered AI fallback
 
 AI rewriting now tries an ordered list of enabled models until one returns a complete rewrite. The five defaults are NVIDIA Lightning, OpenRouter Free Router, GLM 5.3 and both Gemma models. Reorder, disable, remove or add models under Application settings → AI rewriting. Each model is tried once; the review shows attempts and the actual answering model. Custom paid models require an explicit per-model charge opt-in. See [1.10.0 notes](Release-1.10.0.md).
 
@@ -40,7 +48,7 @@ The app restores its window size, position and maximised state. Launching a seco
 
 Click **AI** in the existing file toolbar to rewrite the focused document. Pending edits in all panels are saved first. The other open documents are sent as context; unopened files are excluded. An open reference can be the target, so check the document and owner shown in the review.
 
-Add an OpenRouter API key under **Application Settings → AI rewriting**, or enter it when first using AI. The key stays on this PC in Windows Credential Manager and is never included in workspace sync. The prompt and ordered model list are stored in `ai-settings.json` beside the database. Enable models, move them up or down, and add models from the live text-chat catalog by name or ID. Free choices include `nvidia/nemotron-3.5-lightning:free`, `openrouter/free`, `z-ai/glm-5.3:free` and both existing Gemma variants. Paid models require an explicit per-model opt-in. Requests use the app's existing proxy choice, resolved for OpenRouter.
+Add one OpenRouter API key under **Application Settings → AI rewriting**, or manage it on Android under **Sync → Devices → Shared OpenRouter key**. An encrypted group shares this single key with all its trusted installations; it is encrypted before storage in Firebase. Saving or removing it applies group-wide. Local-only installations use Windows Credential Manager. The prompt and ordered model list remain in local `ai-settings.json`. Enable models, move them up or down, and add models from the live text-chat catalog by name or ID. Free choices include `nvidia/nemotron-3.5-lightning:free`, `openrouter/free`, `z-ai/glm-5.3:free` and both existing Gemma variants. Paid models require an explicit per-model opt-in. Requests use the app's existing proxy choice, resolved for OpenRouter.
 
 AI sends the focused document and all other open documents to OpenRouter and its model provider. The default prompt asks for professional wording, clear Markdown and preservation of every fact, number, date, link, code sample and qualification. Review the original and proposal side by side; this instruction cannot guarantee the model preserves every fact. You can inspect raw Markdown, discard the proposal, accept it, or change the prompt/model for one attempt and retry. Retries start from the original snapshot; one-time changes do not alter the saved default.
 
@@ -64,7 +72,7 @@ Press F1 for the shortcut list. Hold CTRL and press each letter in order, for ex
 
 ## Optional Firebase Spark sync
 
-Press CTRL+, and choose Workspace sync & devices to connect one computer with a device token. Choose Publish on one computer and Cloud → Download on each additional computer. Every workspace remains local until you opt in. See the [setup and key guide](Firebase-setup.md) and [offline-first design](Offline-first-sync.md).
+Press CTRL+, and choose Workspace sync & devices to create a group or join through an invitation from any trusted device. Android can scan the invitation QR. Publish a workspace once and choose Cloud → Download on additional computers, or Sync → Open from cloud on Android. Every workspace remains local until you opt in. Normal setup includes Firebase configuration and requires no administrator JSON or manually issued token. See the [encrypted-group setup guide](docs/CLOUD-ENCRYPTION.md); [legacy administrator utilities](Firebase-setup.md) remain available for advanced project administration.
 
 A linked workspace becomes eligible ten minutes after its first unsynced edit. Each automatic check observes the ten-minute interval since the previous attempt. A clean workspace checks only on opening or foreground resume. **Sync now** targets the active workspace and **Sync all linked workspaces** covers unpaused links. Saved edits remain queued offline. Keep Windows running or minimised for background delivery.
 

@@ -8,14 +8,22 @@ Choose **Capture a thought**. The first nonblank line supplies the title. **Save
 
 Tap the workspace name and select **•••** to rename or delete a workspace. Linked devices receive the change on sync. Open **Recently deleted** in the workspace list to restore within 30 days. Use **Sync → Open from cloud** for workspaces you have not downloaded.
 
-## Use the same workspace on three devices
+## Encrypted groups and shared keys
+
+Version 2 encrypts cloud notes and names before upload, with keys held in Android Keystore. Local notes remain readable without an app lock. See the [upgrade, onboarding and recovery instructions](../Release-2.0.0.md).
+
+1. Open **Sync → Create encrypted group**, or create the group on Windows. Normal setup needs no administrator token or Firebase key entry.
+2. On any trusted device, create an invitation. On the phone choose **Scan invitation QR**, or paste the invitation. It works once within ten minutes.
+3. Choose **Sync → Open from cloud** to download an existing workspace. Publish a local workspace only when you intend to create a shared cloud copy.
+4. Use **Sync → Devices** to invite onward, manage the group's single OpenRouter key, create a recovery kit, or revoke access. Every trusted device has the same rights. Save one recovery kit in your password manager before replacing your last installation.
+
+Existing groups must first be upgraded on one full-access installation, then other installations must rejoin using encrypted invitations. Revocation blocks future cloud access but cannot erase copied notes or keys; after compromise, create a fresh group and replace the provider key.
+
+## Legacy USB administration
 
 For USB pairing on the issuing PC, unlock the Android phone, authorize USB debugging and open **Sync → Pair over USB**. Within 90 seconds, run `& '.\Copy-YourBrainToken.ps1' -Usb` from the Windows release folder. Connect just one phone. The helper uses ADB to read the temporary code and send the protected Android setup token directly to the app. Confirm the device name and group on the phone. Turn off USB debugging when finished.
 
-1. On one Windows PC, go to **CTRL+, → Workspace sync & devices**. Pair with a token and publish the existing workspace once.
-2. On the other PC use a separate token, then choose **Cloud → Download**.
-3. On the phone, tap **Sync** and paste its own setup token or a single-use invitation. Choose **Connect device → Open from cloud**, then tap the published workspace to download it. Publishing a local workspace with a matching name creates a separate workspace.
-4. To invite another device, use **Sync → Devices → Invite another device** and copy it privately. Each invitation works once within ten minutes and grants full group access, including the ability to invite others. The first device needs an admin-issued token. See the Firebase setup guide for recovery and revocation.
+Administrator-issued tokens are for legacy setup. They do not distribute an encrypted group's key. Use a new encrypted invitation for version 2 groups.
 
 Local saves work offline. Changes batch for ten minutes from the first unsynced edit. Android can delay background work. Reopen the app after a force-stop. Use **Sync now** on the sending and receiving devices for an immediate check. Keep a backup before uninstalling, which removes local notes, pending edits and the encrypted credential.
 

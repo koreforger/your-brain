@@ -1,5 +1,7 @@
 # Your Brain 1.6 · Firebase Spark setup
 
+**Version 2:** use [encrypted-group onboarding and recovery](docs/CLOUD-ENCRYPTION.md) and the [2.0.0 upgrade instructions](Release-2.0.0.md). Normal setup now creates or joins groups in the app with QR invitations, one shared OpenRouter key and a recovery kit. The administrator-issued tokens and procedures below describe legacy setup; they do not distribute encrypted-group keys.
+
 Your Brain starts local. Open **CTRL+, → Workspace sync & devices** on Windows, or **Sync** on Android. Use CTRL+SHIFT+Y on Windows to sync the active linked workspace. Pairing alone uploads nothing.
 
 ## Initial setup and invitations
