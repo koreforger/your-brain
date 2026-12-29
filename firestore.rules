@@ -81,12 +81,20 @@ service cloud.firestore {
           ((!('claimed' in get(invitation).data)) || (('recovery' in get(invitation).data) && get(invitation).data.recovery == true))
           && getAfter(invitation).data.claimed == uid;
       }
-      allow create: if request.auth != null && anonymous() && request.auth.uid == uid
-        && active(uid) && request.resource.data.keys().hasOnly(['code'])
-        && (claiming(request.resource.data.code)
+      function validLabel() {
+        return !('label' in request.resource.data) || (request.resource.data.label is string
+          && request.resource.data.label.matches('yb3:.*') && request.resource.data.label.size()<=512);
+      }
+      allow create: if request.auth != null && request.auth.uid == uid
+        && active(uid) && request.resource.data.keys().hasOnly(['code','label']) && validLabel()
+        && ((anonymous() && claiming(request.resource.data.code))
           || (request.resource.data.code == 'bootstrap' && g.matches('e3-[a-f0-9]{32}')
+            && anonymous()
             && !exists(/databases/$(database)/documents/groups/$(g))
-            && getAfter(/databases/$(database)/documents/groups/$(g)).data.creator == uid));
+            && getAfter(/databases/$(database)/documents/groups/$(g)).data.creator == uid)
+          || (full(g) && secure(g) && request.resource.data.code == 'upgraded'));
+      allow update: if full(g) && request.auth.uid == uid && validLabel()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['label']);
       allow get, list: if full(g);
     }
     function expired(data) {

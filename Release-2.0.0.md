@@ -36,6 +36,8 @@ The upgrade replaces live legacy content with ciphertext. It cannot erase histor
 
 ## Device access and limits
 
+The trusted-device list includes the original installation after a legacy upgrade. Device labels are encrypted in Firebase and displayed alongside their IDs so you can identify the installation to remove.
+
 Use **Trusted devices** to revoke another joined installation. This blocks its future Firebase access and invitations; it cannot erase downloaded notes or encryption keys. This release does not automatically rotate a group's encryption key when revoking a device. If a device or key was compromised, create a fresh group, invite only trusted installations, replace the OpenRouter key at its provider, and publish the local notes to the fresh group. **Release old group link** lets you republish a local workspace under the new group's fresh keys; old cloud data is retained separately.
 
 Firebase still sees routing IDs, memberships, ciphertext sizes, revisions and sync/deletion times. Local notes, exports and operating-system account access remain outside cloud encryption. Service-account administrator keys are never included in group sharing.

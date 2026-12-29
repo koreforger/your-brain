@@ -63,6 +63,19 @@ pub(super) fn group_name(d: &Device) -> String {
         .read()
         .unwrap_or_else(|_| d.group.clone())
 }
+pub(super) fn register(s: &Session,d: &Device,http: &Client,token: &str,secret: &Secret) -> Result<()> {
+    let name=format!("{}/devices/{}",root(d),d.uid);
+    let label=secret.text(&format!("{name}/label"),&d.label)?;
+    let response=http.get(url(s,d,&format!("/devices/{}",d.uid))).bearer_auth(token).send().map_err(network)?;
+    let write=if response.status().as_u16()==404 {
+        json!({"update":{"name":name,"fields":{"code":{"stringValue":"upgraded"},"label":{"stringValue":label}}},"currentDocument":{"exists":false}})
+    } else {
+        let doc=result(response)?;
+        if doc["fields"].get("label").is_some() { return Ok(()) }
+        json!({"update":{"name":name,"fields":{"label":{"stringValue":label}}},"updateMask":{"fieldPaths":["label"]},"currentDocument":{"exists":true}})
+    };
+    s.commit(http,&d.project,token,json!([write]))
+}
 pub(super) fn root(d: &Device) -> String {
     format!(
         "projects/{}/databases/(default)/documents/groups/{}",
@@ -152,7 +165,7 @@ pub(super) fn create(db: &Connection, s: &mut Session, http: &Client, input: &st
     slot(&d, "group-name").store(name)?;
     let commit=s.commit(http,project,token,json!([
         {"update":{"name":root(&d),"fields":{"format":{"integerValue":"3"},"check":{"stringValue":check(&d,&secret)?},"creator":{"stringValue":uid},"name":{"stringValue":secret.text(&format!("{}/name",root(&d)),name)?}}},"currentDocument":{"exists":false}},
-        {"update":{"name":format!("{}/devices/{uid}",root(&d)),"fields":{"code":{"stringValue":"bootstrap"}}},"currentDocument":{"exists":false}}
+        {"update":{"name":format!("{}/devices/{uid}",root(&d)),"fields":{"code":{"stringValue":"bootstrap"},"label":{"stringValue":secret.text(&format!("{}/devices/{uid}/label",root(&d)),&d.label)?}}},"currentDocument":{"exists":false}}
     ]));
     if let Err(e) = commit {
         let _ = forget(&d);
@@ -214,11 +227,16 @@ pub(super) fn accept_material(
         slot(d, "group-name").store(name)?;
     }
     mark_ready(d)?;
+    // A label is optional presentation metadata. Failure must not strand an
+    // otherwise completed one-use pairing; the next device-list read retries it.
+    let _=register(s,d,http,bearer,&group_key);
     // A missing shared AI key is valid; the group may configure it later.
     Ok(())
 }
 pub(super) fn members(s: &mut Session, d: &Device, http: &Client) -> Result<Value> {
     let token = s.token(d, http)?;
+    let secret=key(d)?;
+    register(s,d,http,&token,&secret)?;
     let mut page = String::new();
     let mut list = vec![];
     loop {
@@ -237,7 +255,8 @@ pub(super) fn members(s: &mut Session, d: &Device, http: &Client) -> Result<Valu
                 .send()
                 .map_err(network)?;
             if response.status().as_u16() == 404 {
-                list.push(json!({"uid":uid,"thisDevice":uid==d.uid}));
+                let label=doc["fields"]["label"]["stringValue"].as_str().and_then(|value|secret.plaintext(&format!("{}/devices/{uid}/label",root(d)),value).ok()).unwrap_or_else(||uid.to_string());
+                list.push(json!({"uid":uid,"label":label,"thisDevice":uid==d.uid}));
             } else {
                 result(response)?;
             }

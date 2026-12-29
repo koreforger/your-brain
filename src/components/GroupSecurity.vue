@@ -42,7 +42,7 @@ onUnmounted(clear)
         <summary>Trusted devices</summary>
         <button class="secondary" :disabled="disabled" @click="emit('run','members')">Refresh devices</button>
         <div v-for="member in state.members" :key="member.uid" class="member">
-          <code>{{member.uid}}</code><span v-if="member.thisDevice">This device</span>
+          <span>{{member.label || member.uid}}</span><code>{{member.uid}}</code><span v-if="member.thisDevice">This device</span>
           <button v-else class="secondary" :disabled="disabled" @click="revoke=member.uid">Revoke</button>
         </div>
         <div v-if="revoke" role="alert">

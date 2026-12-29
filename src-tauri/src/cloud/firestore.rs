@@ -264,6 +264,7 @@ impl<'a> Firestore<'a> {
             session.commit(http,&device.project,&cloud.token,json!([{"update":{"name":super::secure::root(device),"fields":{"format":{"integerValue":"3"},"check":{"stringValue":super::secure::check(device,&secret)?}}},"currentDocument":{"exists":false}}]))?;
             cloud.key = Some(secret);
         }
+        super::secure::register(session,device,http,&cloud.token,cloud.key.as_ref().ok_or_else(invalid)?)?;
         let mut page = String::new();
         loop {
             let response = result(

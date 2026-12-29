@@ -36,7 +36,7 @@ export interface CloudState {
   groupName?: string
   recovery?: boolean
   encrypted?: boolean
-  members?: { uid: string; thisDevice: boolean }[]
+  members?: { uid: string; label?: string; thisDevice: boolean }[]
   invitation?: string
   detail?: Review
   online?: boolean

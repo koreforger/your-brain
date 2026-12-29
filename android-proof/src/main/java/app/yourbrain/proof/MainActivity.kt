@@ -552,7 +552,7 @@ class MainActivity : Activity() {
     private fun trustedDevices(value:JSONObject){
         val members=value.optJSONArray("members")?:return
         val peers=(0 until members.length()).map{members.getJSONObject(it)}.filter{!it.optBoolean("thisDevice")}
-        AlertDialog.Builder(this).setTitle("Trusted devices").setItems(peers.map{it.getString("uid")}.toTypedArray()){_,i->
+        AlertDialog.Builder(this).setTitle("Trusted devices").setItems(peers.map{it.optString("label",it.getString("uid"))}.toTypedArray()){_,i->
             val uid=peers[i].getString("uid")
             confirm("Revoke this device?","It will lose Firebase access. Copied notes and keys cannot be erased. If compromised, create a new group and replace the OpenRouter key.","Revoke"){command("revokeDevice","",uid)}
         }.setNegativeButton("Close",null).show()

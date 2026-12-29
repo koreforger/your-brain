@@ -362,6 +362,8 @@ fn emulator_encryption_upgrade_preserves_notes_and_blocks_legacy_writers() {
     let expected = Notes::read(&home.db, &w).unwrap();
     home.call("upgradeEncryption", "");
     home.call("upgradeEncryption", ""); // resume/retry is idempotent
+    let membership=home.call("members","");
+    assert!(membership["members"].as_array().unwrap().iter().any(|v|v["thisDevice"]==true));
     home.sync();
     assert_eq!(Notes::read(&home.db, &w).unwrap(), expected);
     assert!(execute(&mut old.db, &mut old.session, "list", "", "").is_err());
