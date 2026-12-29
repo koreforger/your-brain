@@ -105,7 +105,9 @@ fn run(folder: &str, req: &Value) -> Result<Value> {
             }
             cloud::status(&db)?
         }
-        "connect" | "disconnect" | "join" | "list" | "invite" | "recover" => {
+        "connect" | "disconnect" | "join" | "list" | "invite" | "recover" | "createGroup"
+        | "upgradeEncryption" | "members" | "revokeDevice" | "recoveryKit" | "revokeInvitation"
+        | "groupAiStatus" | "saveGroupAi" => {
             let mut session = SESSION
                 .get_or_init(Default::default)
                 .lock()

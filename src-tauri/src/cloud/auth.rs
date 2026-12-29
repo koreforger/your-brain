@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 pub struct Device {
     pub project: String,
     #[serde(skip_serializing, default)]
-    key: String,
+    pub(super) key: String,
     pub group: String,
     pub uid: String,
     pub label: String,
@@ -57,7 +57,7 @@ pub fn decoded(s: &str) -> Result<Value> {
         .map_err(|_| bad("Check your pairing token."))?;
     serde_json::from_slice(&bytes).map_err(|_| bad("Check your pairing token."))
 }
-fn segment(jwt: &str) -> Result<Value> {
+pub(super) fn segment(jwt: &str) -> Result<Value> {
     decoded(jwt.split('.').nth(1).ok_or_else(invalid)?)
 }
 pub fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
@@ -70,11 +70,17 @@ pub fn network(_error: reqwest::Error) -> crate::domain::AppError {
         let mut cause = _error.source();
         while let Some(err) = cause {
             if err.to_string().contains("proxy authorization required") {
-                return AppError::new("network", "The proxy requires authentication. Ask IT for an approved route for this app.");
+                return AppError::new(
+                    "network",
+                    "The proxy requires authentication. Ask IT for an approved route for this app.",
+                );
             }
             cause = err.source();
         }
-        return AppError::new("network", "Cannot reach the service. Check the connection and proxy settings on this PC.");
+        return AppError::new(
+            "network",
+            "Cannot reach the service. Check the connection and proxy settings on this PC.",
+        );
     }
     AppError::new(
         "network",
@@ -145,7 +151,13 @@ impl Session {
         }
         format!("https://{service}.googleapis.com")
     }
-    fn commit(&self, http: &Client, project: &str, bearer: &str, writes: Value) -> Result<()> {
+    pub(super) fn commit(
+        &self,
+        http: &Client,
+        project: &str,
+        bearer: &str,
+        writes: Value,
+    ) -> Result<()> {
         result(
             http.post(format!(
                 "{}/v1/projects/{project}/databases/(default)/documents:commit",
@@ -159,6 +171,9 @@ impl Session {
         Ok(())
     }
     pub fn invite(&mut self, device: &Device, http: &Client) -> Result<String> {
+        if super::secure::key(device).is_ok() {
+            return super::secure::invite(self, device, http, false);
+        }
         if device.spaces.is_some() {
             return Err(bad("Only full-access devices can invite another device."));
         }
@@ -186,7 +201,7 @@ impl Session {
             json!({"project":device.project,"apiKey":device.key,"group":device.group,"code":code});
         Ok(format!("yb2.{}", URL.encode(payload.to_string())))
     }
-    fn accept(&mut self, db: &Connection, http: &Client, bundle: &Value) -> Result<()> {
+    pub(super) fn accept(&mut self, db: &Connection, http: &Client, bundle: &Value) -> Result<()> {
         let key = field(bundle, "apiKey")?;
         let project = field(bundle, "project")?;
         let group = field(bundle, "group")?;
@@ -264,11 +279,19 @@ impl Session {
             }
             return Err(e);
         }
+        if bundle.get("secret").is_some() {
+            super::secure::accept_material(self, &device, http, bundle, id)?;
+        }
         self.save_pairing(db, device, &response)
     }
     pub fn pair(&mut self, db: &Connection, http: &Client, input: &str) -> Result<()> {
         if Device::load(db)?.is_some() {
             return Err(bad("Disconnect this device before pairing again."));
+        }
+        if let Some(data) = input.trim().strip_prefix("yb3.") {
+            let bundle=decoded(data)?;
+            super::crypto::Secret::decode(field(&bundle,"secret")?)?;
+            return self.accept(db, http, &bundle);
         }
         if let Some(data) = input.trim().strip_prefix("yb2.") {
             return self.accept(db, http, &decoded(data)?);
@@ -343,7 +366,12 @@ impl Session {
         };
         self.save_pairing(db, device, &response)
     }
-    fn save_pairing(&mut self, db: &Connection, device: Device, response: &Value) -> Result<()> {
+    pub(super) fn save_pairing(
+        &mut self,
+        db: &Connection,
+        device: Device,
+        response: &Value,
+    ) -> Result<()> {
         let id = field(response, "idToken")?;
         device.store(field(response, "refreshToken")?)?;
         if let Err(e) = db.execute(

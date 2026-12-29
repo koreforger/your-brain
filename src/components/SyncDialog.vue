@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, nextTick, onUnmounted, watch } from 'vue'
+import { computed, ref, nextTick, watch } from 'vue'
 import { Cloud, Laptop, RefreshCw, ShieldCheck, ArrowRight, Pause, Play, Copy, Check, Unlink, LoaderCircle } from '@lucide/vue'
 import Modal from './Modal.vue'
 import ProxySettings from './ProxySettings.vue'
+import GroupSecurity from './GroupSecurity.vue'
 import type { Action, CloudSpace, CloudState, Connection, Remote } from '../cloud'
 
 const props = defineProps<{ state?: CloudState; active: string; operation?: Action; available?: Remote[]; problem: string; connection: Connection; connectionError: string }>()
@@ -17,18 +18,10 @@ async function backToSync() {
   proxyButton.value?.focus()
 }
 const token = ref('')
+const groupName=ref('My group')
 const copied = ref('')
 const copyingError = ref('')
-const invitation = ref('')
-let expiry: number
-watch(() => props.state?.invitation, key => {
-  if (!key) return
-  invitation.value = key
-  clearTimeout(expiry)
-  expiry = window.setTimeout(() => { invitation.value = ''; copied.value = '' }, 600000)
-})
-onUnmounted(() => clearTimeout(expiry))
-const confirm = ref<{ action: 'publish' | 'disconnect' | 'unlink'; space?: CloudSpace }>()
+const confirm = ref<{ action: 'detachForeign' | 'publish' | 'disconnect' | 'unlink'; space?: CloudSpace }>()
 const device = computed(() => props.state?.device)
 const locked = computed(() => !!props.operation && props.operation !== 'status')
 const unseen = computed(() => props.available?.filter(r => !props.state?.workspaces.some(w => w.id === r.id)))
@@ -36,7 +29,7 @@ const tab=ref<'sync'|'cloud'|'device'>('sync')
 const spaces = computed(() => [...(props.state?.workspaces || [])].filter(w=>!w.deletedAt).sort((a,b) => Number(b.id===props.active)-Number(a.id===props.active)))
 const cancel = ref<HTMLButtonElement>()
 watch(confirm,async value => { if(value){await nextTick();cancel.value?.focus()} })
-watch(device,async value => { if(!value){await nextTick();input.value?.focus()} },{ immediate:true })
+watch(device,async (value,previous) => { if(!value){await nextTick();input.value?.focus()} else if(!previous){tab.value='device'} },{ immediate:true })
 function connect(){
   if(!token.value.trim() || props.operation || offline.value) return
   emit('run','connect',undefined,token.value.trim())
@@ -50,7 +43,7 @@ function proceed(){
 async function copy(id:string){
   copyingError.value=''
   try { await navigator.clipboard.writeText(id);copied.value=id }
-  catch { copyingError.value=id === invitation.value ? 'Select the invitation and press Ctrl+C.' : 'Copy this ID manually · '+id }
+  catch { copyingError.value='Copy this ID manually · '+id }
 }
 const selected = computed(() => spaces.value.find(w=>w.id===props.active))
 const reviewing = ref('')
@@ -105,10 +98,11 @@ function describe(item:CloudSpace){
         </div>
       </template>
       <template v-else-if="confirm">
-        <h3>{{ confirm.action === 'disconnect' ? 'Disconnect this PC?' : confirm.action === 'unlink' ? 'Remove the local link?' : 'Publish this workspace?' }}</h3>
+        <h3>{{ confirm.action === 'detachForeign' ? 'Release the previous group link?' : confirm.action === 'disconnect' ? 'Disconnect this PC?' : confirm.action === 'unlink' ? 'Remove the local link?' : 'Publish this workspace?' }}</h3>
+        <p v-if="confirm.action==='detachForeign'">Keep the current local copy of <strong>{{confirm.space?.name}}</strong> and remove its link to the previous group. Cloud copies stay in the old group. Any unapplied remote changes stay there. You can then publish this local copy to the new group using fresh encryption keys.</p>
         <p v-if="confirm.action==='publish'">Upload all thoughts, documents, links and reminders from <strong>{{ confirm.space?.name }}</strong> to your <strong>{{ device?.group }}</strong> group. Devices with access can read, edit and delete these notes. Changes sync both ways.</p>
-        <p v-else-if="confirm.action==='disconnect'">Remove the saved credential and pause all links. Local and cloud notes stay intact. To reconnect, generate a fresh token for this group.</p>
-        <p v-else>Keep both copies of <strong>{{ confirm.space?.name }}</strong> and stop syncing. Your Brain retains the last shared version locally so you can reconnect safely.</p>
+        <p v-else-if="confirm.action==='disconnect'">Remove this installation's saved credentials and encryption key, and pause its links. Local and cloud notes stay intact. Save a recovery kit first if this is your last trusted installation. Reconnecting requires another trusted device's invitation or your recovery kit.</p>
+        <p v-else-if="confirm.action==='unlink'">Keep both copies of <strong>{{ confirm.space?.name }}</strong> and stop syncing. Your Brain retains the last shared version locally so you can reconnect safely.</p>
         <div class="form-buttons">
           <button class="secondary" ref="cancel" @click="confirm=undefined">Cancel</button>
           <button class="primary" :disabled="offline && confirm.action==='publish'" @click="proceed">{{ confirm.action==='publish'?'Publish now':confirm.action==='disconnect'?'Disconnect':'Remove link' }}</button>
@@ -119,7 +113,10 @@ function describe(item:CloudSpace){
           <div class="symbol"><Cloud :size="23" /></div>
           <div><h3>Connect this computer</h3><span>Keep a copy on each device</span></div>
         </div>
-        <p>Keep writing offline. Connect with a device token, then choose which workspaces to share across your computers.</p>
+        <p>Create a group once, or join using an invitation from any trusted device. Your notes stay local until you publish a workspace.</p>
+        <label for="group-name">New group name</label>
+        <input id="group-name" v-model="groupName" maxlength="120" :disabled="locked"/>
+        <button type="button" class="secondary" :disabled="offline || locked || !groupName.trim()" @click="emit('run','createGroup',undefined,JSON.stringify({name:groupName.trim()}))">Create encrypted group</button>
         <label for="pairing">Device token</label>
         <input id="pairing" ref="input" v-model="token" type="password" autocomplete="off" placeholder="Paste token or invitation" :readonly="locked" autofocus />
         <p class="hint"><ShieldCheck :size="16" />Pairing alone uploads no notes.</p>
@@ -137,17 +134,9 @@ function describe(item:CloudSpace){
         <template v-if="tab==='device'">
         <div class="welcome">
           <div class="symbol"><Laptop :size="22" /></div>
-          <div class="grow"><h3>{{ device.label }}</h3><span>Connected · {{device.group}}</span></div>
+          <div class="grow"><h3>{{ device.label }}</h3><span>Connected · {{state?.groupName || device.group}}</span></div>
         </div>
-        <details v-if="!device.spaces">
-          <summary>Invite another device</summary>
-          <p>One use within 10 minutes. The new device can read and change all current and future workspaces in this group and invite other devices.</p>
-          <button v-if="!invitation" class="secondary" :disabled="offline || locked" @click="emit('run','invite')">Create invitation</button>
-          <div class="tools" v-else>
-            <input type="password" autocomplete="off" aria-label="Private invitation" readonly :value="invitation" @focus="($event.target as HTMLInputElement).select()" />
-            <button class="secondary" @click="copy(invitation)">{{ copied===invitation ? 'Copied' : 'Copy invitation' }}</button>
-          </div>
-        </details>
+        <GroupSecurity v-if="state && !device.spaces" :state="state" :disabled="offline || locked" @run="(action,id,input)=>emit('run',action,id,input)"/>
         <details>
           <summary>Manage connection</summary>
           <button class="link" @click="copy(device.uid)">{{copied===device.uid?'Copied':'Copy device ID'}}</button>
@@ -184,6 +173,7 @@ function describe(item:CloudSpace){
               <button class="link" :disabled="!!operation || (offline && item.paused)" @click="emit('run',item.paused?'resume':'pause',item.id)"><Play v-if="item.paused" :size="13"/><Pause v-else :size="13"/>{{item.paused?'Resume':'Pause'}}</button>
               <button v-if="item.paused" class="icon-button" :disabled="!!operation" title="Remove link" aria-label="Remove link" @click="confirm={action:'unlink',space:item}"><Unlink :size="14"/></button>
             </template>
+            <button v-else-if="item.foreign && !device.spaces" class="link" :disabled="locked" @click="confirm={action:'detachForeign',space:item}">Release old group link</button>
             <button v-else-if="!item.foreign && !device.spaces" class="link" :disabled="offline || !!operation" @click="confirm={action:'publish',space:item}">Publish</button>
           </div>
           <button v-if="item.linked && item.manual" class="link" :disabled="locked" @click="emit('run','cancel',item.id)">Cancel queued sync</button>

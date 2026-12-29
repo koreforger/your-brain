@@ -26,6 +26,12 @@ jobs:
       - run: npm ci
       - name: Test
         run: npm test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Test encrypted sync and Firebase access rules
+        run: npx --yes firebase-tools@15.40.0 emulators:exec --only auth,firestore --project demo-your-brain "cargo test --locked --manifest-path src-tauri/Cargo.toml -p your-brain-core emulator_encr -- --ignored --test-threads=1"
       - name: Build installer and executable
         run: npm run package:windows -- --ci -- --locked
       - name: Package binaries

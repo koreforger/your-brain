@@ -15,6 +15,7 @@ export interface AiSettings {
   prompt: string
   defaultPrompt: string
   hasKey: boolean
+  sharedKey?: boolean
 }
 export interface PreparedRewrite {
   token: string

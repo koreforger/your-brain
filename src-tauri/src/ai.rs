@@ -52,6 +52,7 @@ pub struct PublicSettings {
     prompt: String,
     default_prompt: &'static str,
     has_key: bool,
+    shared_key: bool,
 }
 fn validate(model: &str, prompt: &str) -> Result<()> {
     ai_models::validate(&[ModelConfig {
@@ -130,7 +131,15 @@ fn public(settings: Settings) -> Result<PublicSettings> {
         prompt: settings.prompt,
         default_prompt: DEFAULT_PROMPT,
         has_key: ai_credentials::read()?.is_some(),
+        shared_key: false,
     })
+}
+fn key_for(folder: &Path) -> Result<Option<String>> {
+    let db = crate::repository::open(folder)?;
+    match your_brain_core::cloud::secure::openrouter(&db)? {
+        Some(shared) => Ok(shared),
+        None => ai_credentials::read(),
+    }
 }
 #[tauri::command]
 pub async fn ai_settings(app: AppHandle) -> Result<PublicSettings> {
@@ -139,7 +148,12 @@ pub async fn ai_settings(app: AppHandle) -> Result<PublicSettings> {
             .path()
             .app_local_data_dir()
             .map_err(|_| bad("Could not locate AI settings."))?;
-        public(read_settings(&folder)?)
+        let mut settings = public(read_settings(&folder)?)?;
+        let db = crate::repository::open(&folder)?;
+        let shared = your_brain_core::cloud::secure::openrouter(&db)?;
+        settings.shared_key = shared.is_some();
+        settings.has_key = shared.unwrap_or(ai_credentials::read()?).is_some();
+        Ok(settings)
     })
     .await
     .map_err(|_| bad("Could not read AI settings."))?
@@ -197,13 +211,24 @@ pub async fn save_ai_settings(
             if clear_key {
                 return Err(bad("Choose either replacing or removing the key."));
             }
-            ai_credentials::write(key)?;
+            let db = crate::repository::open(&folder)?;
+            if !your_brain_core::cloud::secure::save_openrouter(&db, Some(key))? {
+                ai_credentials::write(key)?;
+            }
         }
         if clear_key {
-            ai_credentials::remove()?;
+            let db = crate::repository::open(&folder)?;
+            if !your_brain_core::cloud::secure::save_openrouter(&db, None)? {
+                ai_credentials::remove()?;
+            }
         }
         write_settings(&folder, &settings)?;
-        public(settings)
+        let mut settings = public(settings)?;
+        let db = crate::repository::open(&folder)?;
+        let shared = your_brain_core::cloud::secure::openrouter(&db)?;
+        settings.shared_key = shared.is_some();
+        settings.has_key = shared.unwrap_or(ai_credentials::read()?).is_some();
+        Ok(settings)
     })
     .await
     .map_err(|_| bad("Could not save AI settings."))?
@@ -477,7 +502,7 @@ pub async fn generate_ai_rewrite(
         let info = ai_models::resolve(&client, config)?;
         configure_request(&mut body, &info);
         app.state::<Rewrites>().get(&token)?;
-        let key = ai_credentials::read()?
+        let key = key_for(&folder)?
             .ok_or_else(|| bad("Add an OpenRouter API key in AI settings first."))?;
         let draft = send(&client, ENDPOINT, &key, &body, &model)?;
         app.state::<Rewrites>().get(&token)?;

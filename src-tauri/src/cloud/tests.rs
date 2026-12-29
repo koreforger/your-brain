@@ -26,32 +26,59 @@ fn write(db: &Connection, id: &str, text: &str) {
 
 #[test]
 fn conversions_round_trip_to_existing_sync_peers_and_recover_concurrent_edits() {
-    for promote in [true,false] {
-        let (_dir,mut db,w)=workspace();
-        let a=editor_service::create(&mut db,&w,"A").unwrap().editor.unwrap();
-        let b=editor_service::create(&mut db,&w,"B").unwrap().editor.unwrap();
-        let old=&a.panels[0].document_id;
-        write(&db,old,"Original exact text");
-        let base=Notes::read(&db,&w).unwrap();
-        let plan=crate::conversion_service::prepare(&db,&w,&a.thought_id,if promote{Some(old)}else{None}).unwrap();
-        crate::conversion_service::convert(&mut db,&w,&a.thought_id,if promote{Some(old)}else{None},if promote{None}else{Some(b.thought_id.as_str())},"Promoted",&plan.stamp).unwrap();
-        let converted=Notes::read(&db,&w).unwrap();
-        let (merged,conflicts)=Notes::merge(&base,&converted,&base).unwrap();
-        assert_eq!(conflicts,0);
-        assert_eq!(merged,converted);
-        let (dir2,mut peer,_)=workspace();
-        peer.execute("INSERT INTO workspaces(id,name) VALUES(?1,'Peer')",[&w]).unwrap();
-        base.apply(&peer,&w,&Notes::default()).unwrap();
-        write(&peer,old,"Concurrent remote work");
-        let edited=Notes::read(&peer,&w).unwrap();
-        let (combined,n)=Notes::merge(&base,&converted,&edited).unwrap();
-        assert!(n>0);
-        let tx=peer.transaction().unwrap();
-        combined.apply(&tx,&w,&edited).unwrap();
-        assert_eq!(Notes::read(&tx,&w).unwrap(),combined);
+    for promote in [true, false] {
+        let (_dir, mut db, w) = workspace();
+        let a = editor_service::create(&mut db, &w, "A")
+            .unwrap()
+            .editor
+            .unwrap();
+        let b = editor_service::create(&mut db, &w, "B")
+            .unwrap()
+            .editor
+            .unwrap();
+        let old = &a.panels[0].document_id;
+        write(&db, old, "Original exact text");
+        let base = Notes::read(&db, &w).unwrap();
+        let plan = crate::conversion_service::prepare(
+            &db,
+            &w,
+            &a.thought_id,
+            if promote { Some(old) } else { None },
+        )
+        .unwrap();
+        crate::conversion_service::convert(
+            &mut db,
+            &w,
+            &a.thought_id,
+            if promote { Some(old) } else { None },
+            if promote {
+                None
+            } else {
+                Some(b.thought_id.as_str())
+            },
+            "Promoted",
+            &plan.stamp,
+        )
+        .unwrap();
+        let converted = Notes::read(&db, &w).unwrap();
+        let (merged, conflicts) = Notes::merge(&base, &converted, &base).unwrap();
+        assert_eq!(conflicts, 0);
+        assert_eq!(merged, converted);
+        let (dir2, mut peer, _) = workspace();
+        peer.execute("INSERT INTO workspaces(id,name) VALUES(?1,'Peer')", [&w])
+            .unwrap();
+        base.apply(&peer, &w, &Notes::default()).unwrap();
+        write(&peer, old, "Concurrent remote work");
+        let edited = Notes::read(&peer, &w).unwrap();
+        let (combined, n) = Notes::merge(&base, &converted, &edited).unwrap();
+        assert!(n > 0);
+        let tx = peer.transaction().unwrap();
+        combined.apply(&tx, &w, &edited).unwrap();
+        assert_eq!(Notes::read(&tx, &w).unwrap(), combined);
         assert_eq!(tx.query_row("SELECT count(*) FROM documents WHERE markdown IN ('Original exact text','Concurrent remote work')",[],|r|r.get::<_,i64>(0)).unwrap(),2);
         tx.commit().unwrap();
-        drop(peer);drop(dir2);
+        drop(peer);
+        drop(dir2);
     }
 }
 
@@ -160,8 +187,230 @@ impl Drop for TestPc {
     fn drop(&mut self) {
         if let Ok(Some(d)) = Device::load(&self.db) {
             let _ = d.forget();
+            let _ = secure::forget(&d);
         }
     }
+}
+
+#[test]
+#[ignore = "requires local demo-your-brain emulators"]
+fn emulator_encrypted_group_pairing_recovery_shared_ai_and_revocation() {
+    let (dir, db, w) = workspace();
+    let mut home = TestPc {
+        _dir: dir,
+        db,
+        session: Session::default(),
+    };
+    home.session.emulator = true;
+    execute(
+        &mut home.db,
+        &mut home.session,
+        "createGroup",
+        "",
+        &json!({"name":"Private group","project":"demo-your-brain","apiKey":"demo-key"})
+            .to_string(),
+    )
+    .unwrap();
+    editor_service::create(&mut home.db, &w, "Private thought title").unwrap();
+    let doc = id(&home.db, &w);
+    write(&home.db, &doc, "Private exact markdown");
+    home.call("publish", &w);
+    let device = Device::load(&home.db).unwrap().unwrap();
+    let http = client().unwrap();
+    let base = format!("http://127.0.0.1:18089/v1/{}", secure::root(&device));
+    let head: Value = http
+        .get(format!("{base}/spaces/{w}"))
+        .bearer_auth("owner")
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(head["fields"]["format"]["integerValue"], "3");
+    assert!(head["fields"]["title"]["stringValue"]
+        .as_str()
+        .unwrap()
+        .starts_with("yb3:"));
+    let manifest: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(head["fields"]["manifest"]["stringValue"].as_str().unwrap()).unwrap();
+    for block in manifest.keys() {
+        let body: Value = http
+            .get(format!("{base}/spaces/{w}/blocks/{block}"))
+            .bearer_auth("owner")
+            .send()
+            .unwrap()
+            .json()
+            .unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(body["fields"]["body"]["bytesValue"].as_str().unwrap())
+            .unwrap();
+        assert!(bytes.starts_with(b"YB3\0"));
+    }
+    secure::write_openrouter(
+        &home.db,
+        &mut home.session,
+        Some("synthetic-test-key-never-use"),
+    )
+    .unwrap();
+    let ai: Value = http
+        .get(format!("{base}/settings/ai"))
+        .bearer_auth("owner")
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert!(!ai.to_string().contains("synthetic-test-key"));
+    let invitation = home.call("invite", "")["invitation"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut peer = TestPc::new(&invitation, true);
+    assert_eq!(
+        secure::read_openrouter(&peer.db, &mut peer.session)
+            .unwrap()
+            .unwrap()
+            .as_deref(),
+        Some("synthetic-test-key-never-use")
+    );
+    peer.call("join", &w);
+    assert_eq!(
+        Notes::read(&home.db, &w).unwrap(),
+        Notes::read(&peer.db, &w).unwrap()
+    );
+    let (_dir, mut extra, _) = workspace();
+    let mut s = Session::default();
+    s.emulator = true;
+    assert!(execute(&mut extra, &mut s, "connect", "", &invitation).is_err());
+    // A joined peer has exactly the same invitation and credential rights.
+    let onward = peer.call("invite", "")["invitation"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut third = TestPc::new(&onward, true);
+    third.call("join", &w);
+    secure::write_openrouter(
+        &peer.db,
+        &mut peer.session,
+        Some("replacement-synthetic-key"),
+    )
+    .unwrap();
+    assert_eq!(
+        secure::read_openrouter(&home.db, &mut home.session)
+            .unwrap()
+            .unwrap()
+            .as_deref(),
+        Some("replacement-synthetic-key")
+    );
+    secure::write_openrouter(&third.db, &mut third.session, None).unwrap();
+    assert!(secure::read_openrouter(&home.db, &mut home.session).unwrap() == Some(None));
+    let kit = peer.call("recoveryKit", "")["invitation"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut recovered = TestPc::new(&kit, true);
+    recovered.call("join", &w);
+    let mut recovered2 = TestPc::new(&kit, true);
+    recovered2.call("join", &w);
+    execute(
+        &mut peer.db,
+        &mut peer.session,
+        "revokeInvitation",
+        "",
+        &kit,
+    )
+    .unwrap();
+    assert!(execute(&mut extra, &mut s, "connect", "", &kit).is_err());
+    let peer_id = Device::load(&peer.db).unwrap().unwrap().uid;
+    let poisoned = peer.call("invite", "")["invitation"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    execute(
+        &mut home.db,
+        &mut home.session,
+        "revokeDevice",
+        "",
+        &peer_id,
+    )
+    .unwrap();
+    assert!(execute(&mut peer.db, &mut peer.session, "list", "", "").is_err());
+    assert!(secure::read_openrouter(&peer.db, &mut peer.session).is_err());
+    assert!(execute(&mut extra, &mut s, "connect", "", &poisoned).is_err());
+    // Manifest/revision tampering is detected before content is accepted.
+    let mut forged = head.clone();
+    forged["fields"]["rev"]["integerValue"] = json!("123");
+    http.patch(format!("{base}/spaces/{w}"))
+        .bearer_auth("owner")
+        .json(&json!({"fields":forged["fields"]}))
+        .send()
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert!(execute(&mut home.db, &mut home.session, "list", "", "").is_err());
+}
+
+#[test]
+#[ignore = "requires local demo-your-brain emulators"]
+fn emulator_encryption_upgrade_preserves_notes_and_blocks_legacy_writers() {
+    let group = format!("upgrade-{}", Uuid::new_v4().simple());
+    let mut home = TestPc::new(&fake_token(&group, None), true);
+    let mut old = TestPc::new(&fake_token(&group, None), true);
+    let w = workspace_service::load(&mut home.db).unwrap().active_id;
+    editor_service::create(&mut home.db, &w, "Before upgrade").unwrap();
+    write(&home.db, &id(&home.db, &w), "Keep this exact text");
+    home.call("publish", &w);
+    old.call("join", &w);
+    let expected = Notes::read(&home.db, &w).unwrap();
+    home.call("upgradeEncryption", "");
+    home.call("upgradeEncryption", ""); // resume/retry is idempotent
+    home.sync();
+    assert_eq!(Notes::read(&home.db, &w).unwrap(), expected);
+    assert!(execute(&mut old.db, &mut old.session, "list", "", "").is_err());
+    let d = Device::load(&old.db).unwrap().unwrap();
+    let http = client().unwrap();
+    let token = old.session.token(&d, &http).unwrap();
+    let path = format!("{}/spaces/{w}", secure::root(&d));
+    let commit=http.post(format!("http://127.0.0.1:18089/v1/projects/{}/databases/(default)/documents:commit",d.project)).bearer_auth(token)
+        .json(&json!({"writes":[{"update":{"name":path,"fields":{"title":{"stringValue":"plaintext must fail"},"rev":{"integerValue":"3"},"manifest":{"stringValue":"{}"}}}}]})).send().unwrap();
+    assert_eq!(commit.status().as_u16(), 403);
+    let invite = home.call("invite", "")["invitation"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut joined = TestPc::new(&invite, true);
+    joined.call("join", &w);
+    assert_eq!(Notes::read(&joined.db, &w).unwrap(), expected);
+}
+
+#[test]
+#[ignore = "requires local demo-your-brain emulators"]
+fn emulator_encryption_resume_deleted_workspaces_and_wrong_keys() {
+    let group=format!("resume-{}",Uuid::new_v4().simple());
+    let mut home=TestPc::new(&fake_token(&group,None),true);
+    let w=workspace_service::create(&mut home.db,"Archived secret").unwrap().active_id;
+    editor_service::create(&mut home.db,&w,"Keep archived content").unwrap();
+    home.call("publish",&w);
+    execute(&mut home.db,&mut home.session,"delete",&w,"Archived secret").unwrap();
+    home.call("run",&w);
+    let d=Device::load(&home.db).unwrap().unwrap(); let http=client().unwrap();
+    let bearer=home.session.token(&d,&http).unwrap();
+    let secret=secure::prepare_key(&d).unwrap();
+    // Simulate a process stopping just after the durable encryption checkpoint.
+    home.session.commit(&http,&d.project,&bearer,json!([{"update":{"name":secure::root(&d),"fields":{"format":{"integerValue":"3"},"check":{"stringValue":secure::check(&d,&secret).unwrap()}}},"currentDocument":{"exists":false}}])).unwrap();
+    assert!(!status(&home.db).unwrap()["encrypted"].as_bool().unwrap());
+    home.call("upgradeEncryption","");
+    assert!(status(&home.db).unwrap()["encrypted"].as_bool().unwrap());
+    let list=home.call("list","");
+    let deleted=list["available"].as_array().unwrap().iter().find(|v|v["id"]==w).unwrap();
+    assert_eq!(deleted["name"],"Archived secret"); assert!(deleted["deletedAt"].is_i64());
+    execute(&mut home.db,&mut home.session,"recover",&w,&deleted["rev"].as_i64().unwrap().to_string()).unwrap();
+    let token=home.call("invite","")["invitation"].as_str().unwrap().to_string();
+    let mut peer=TestPc::new(&token,true);peer.call("join",&w);
+    assert_eq!(peer.db.query_row("SELECT count(*) FROM thoughts WHERE workspace_id=?1 AND title='Keep archived content'",[&w],|r|r.get::<_,i64>(0)).unwrap(),1);
+    // Losing/replacing a local secret must fail closed, never upload plaintext.
+    let mut vault=d.clone();vault.uid=format!("{}-group-key",d.uid);
+    vault.store(&crypto::Secret::generate().encode()).unwrap();
+    assert!(execute(&mut home.db,&mut home.session,"list","","").is_err());
+    vault.store(&secret.encode()).unwrap();home.call("list","");
 }
 impl TestPc {
     fn new(token: &str, emulator: bool) -> Self {

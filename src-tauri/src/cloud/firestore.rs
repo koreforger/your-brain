@@ -49,7 +49,7 @@ fn blocks(notes: &Notes) -> Result<Blocks> {
         if bucket == &Notes::default() {
             continue;
         }
-        for (j, chunk) in pack(bucket)?.chunks(384 * 1024).enumerate() {
+        for (j, chunk) in pack(bucket)?.chunks(384 * 1024 - 44).enumerate() {
             blocks.insert(format!("{i}-{j}"), chunk.to_vec());
         }
     }
@@ -61,6 +61,8 @@ fn blocks(notes: &Notes) -> Result<Blocks> {
     Ok(blocks)
 }
 struct Head {
+    encrypted: bool,
+    proof: Option<String>,
     deleted: Option<i64>,
     title: String,
     rev: i64,
@@ -83,9 +85,13 @@ impl Head {
         } else {
             None
         };
-        if f.as_object()
-            .is_none_or(|m| m.len() != if deleted.is_some() { 5 } else { 3 })
-        {
+        let encrypted = f.get("format").is_some();
+        if encrypted && f["format"]["integerValue"] != "3" {
+            return Err(invalid());
+        }
+        if f.as_object().is_none_or(|m| {
+            m.len() != (if deleted.is_some() { 5 } else { 3 }) + 2 * usize::from(encrypted)
+        }) {
             return Err(bad(
                 "Unknown workspace format. Upgrade Your Brain before syncing.",
             ));
@@ -109,6 +115,12 @@ impl Head {
             return Err(invalid());
         }
         Ok(Self {
+            encrypted,
+            proof: if encrypted {
+                Some(field(&f["proof"], "stringValue")?.into())
+            } else {
+                None
+            },
             deleted,
             title: field(
                 &f[if deleted.is_some() {
@@ -127,6 +139,7 @@ impl Head {
 }
 
 pub struct Firestore<'a> {
+    key: Option<super::crypto::Secret>,
     http: &'a Client,
     token: String,
     root: String,
@@ -143,13 +156,37 @@ pub enum Outcome {
 }
 impl<'a> Firestore<'a> {
     pub fn open(device: &'a Device, session: &mut Session, http: &'a Client) -> Result<Self> {
+        Self::open_mode(device, session, http, false)
+    }
+    fn open_mode(
+        device: &'a Device,
+        session: &mut Session,
+        http: &'a Client,
+        upgrading: bool,
+    ) -> Result<Self> {
         let token = session.token(device, http)?;
+        let meta = super::secure::metadata(session, device, http, &token)?;
+        let encrypted = super::secure::encrypted(&meta);
+        #[cfg(test)]
+        let upgrading = upgrading || (session.emulator && !encrypted);
+        if !encrypted && !upgrading {
+            return Err(bad("This group still uses the old unencrypted cloud format. Choose Upgrade cloud encryption in Devices before syncing."));
+        }
+        let key = if encrypted {
+            Some(super::secure::key(device)?)
+        } else {
+            None
+        };
+        if let Some(secret) = &key {
+            super::secure::verify(device, secret, meta.as_ref().ok_or_else(invalid)?)?;
+        }
         let root = format!(
             "{}/v1/projects/{}/databases/(default)/documents",
             session.host("firestore"),
             device.project
         );
         Ok(Self {
+            key,
             device,
             guard: None,
             http,
@@ -157,6 +194,138 @@ impl<'a> Firestore<'a> {
             path: format!("groups/{}/spaces", device.group),
             token,
         })
+    }
+    fn context(&self, w: &str, kind: &str) -> String {
+        format!("{}/spaces/{w}/{kind}", super::secure::root(self.device))
+    }
+    fn title(&self, w: &str, h: &Head) -> Result<String> {
+        if h.encrypted {
+            self.key
+                .as_ref()
+                .ok_or_else(|| bad("An encrypted group key is required."))?
+                .plaintext(&self.context(w, "title"), &h.title)
+        } else if self.key.is_some() {
+            Err(bad(
+                "This workspace needs encryption. Finish upgrading the group in Devices.",
+            ))
+        } else {
+            Ok(h.title.clone())
+        }
+    }
+    fn head_context(
+        &self,
+        w: &str,
+        rev: i64,
+        title: &str,
+        manifest: &Manifest,
+        deleted: bool,
+    ) -> Result<String> {
+        Ok(format!(
+            "{}:{}",
+            self.context(w, "head"),
+            serde_json::to_string(&json!([rev, title, manifest, deleted])).map_err(|_| invalid())?
+        ))
+    }
+    fn proof(
+        &self,
+        w: &str,
+        rev: i64,
+        title: &str,
+        manifest: &Manifest,
+        deleted: bool,
+    ) -> Result<String> {
+        self.key
+            .as_ref()
+            .ok_or_else(invalid)?
+            .text(&self.head_context(w, rev, title, manifest, deleted)?, "")
+    }
+    fn verify_head(&self, w: &str, h: &Head) -> Result<()> {
+        if h.encrypted {
+            self.key.as_ref().ok_or_else(invalid)?.plaintext(
+                &self.head_context(w, h.rev, &h.title, &h.manifest, h.deleted.is_some())?,
+                h.proof.as_deref().ok_or_else(invalid)?,
+            )?;
+        } else if self.key.is_some() {
+            return Err(bad(
+                "Finish upgrading this group's cloud encryption in Devices.",
+            ));
+        }
+        Ok(())
+    }
+    /// Resumable, compare-and-swap migration. The group is locked against old
+    /// plaintext writers before the first workspace is rewritten.
+    pub fn upgrade(device: &'a Device, session: &mut Session, http: &'a Client) -> Result<()> {
+        if device.spaces.is_some() {
+            return Err(bad("A full-access device must upgrade this group."));
+        }
+        let mut cloud = Self::open_mode(device, session, http, true)?;
+        if cloud.key.is_none() {
+            let secret = super::secure::prepare_key(device)?;
+            session.commit(http,&device.project,&cloud.token,json!([{"update":{"name":super::secure::root(device),"fields":{"format":{"integerValue":"3"},"check":{"stringValue":super::secure::check(device,&secret)?}}},"currentDocument":{"exists":false}}]))?;
+            cloud.key = Some(secret);
+        }
+        let mut page = String::new();
+        loop {
+            let response = result(
+                http.get(format!("{}/{}", cloud.root, cloud.path))
+                    .bearer_auth(&cloud.token)
+                    .query(&[("pageSize", "100"), ("pageToken", &page)])
+                    .send()
+                    .map_err(network)?,
+            )?;
+            for doc in response["documents"].as_array().into_iter().flatten() {
+                let w = field(doc, "name")?.rsplit('/').next().ok_or_else(invalid)?;
+                let h = Head::parse(doc)?;
+                if h.encrypted {
+                    cloud.verify_head(w, &h)?;
+                    continue;
+                }
+                if !valid_id(w) {
+                    return Err(invalid());
+                }
+                // Read the legacy snapshot only inside this explicit migration.
+                let secret = cloud.key.take().ok_or_else(invalid)?;
+                let notes = cloud.download(w, &h, &Notes::default());
+                cloud.key = Some(secret);
+                let notes = notes?;
+                let secret = cloud.key.as_ref().unwrap();
+                let mut writes = vec![];
+                let mut manifest = Manifest::new();
+                for (id, bytes) in blocks(&notes)? {
+                    let body = secret.seal(&cloud.context(w, &format!("block/{id}")), &bytes)?;
+                    manifest.insert(id.clone(), digest(&body));
+                    writes.push(json!({"update":{"name":format!("{}/blocks/{id}",cloud.path_for(w)),"fields":{"body":{"bytesValue":B64.encode(body)}}}}));
+                }
+                for id in h.manifest.keys().filter(|id| !manifest.contains_key(*id)) {
+                    writes.push(json!({"delete":format!("{}/blocks/{id}",cloud.path_for(w))}));
+                }
+                let title = secret.text(&cloud.context(w, "title"), &h.title)?;
+                let mut fields = json!({"format":{"integerValue":"3"},"rev":{"integerValue":(h.rev+1).to_string()},"title":{"stringValue":title},"manifest":{"stringValue":serde_json::to_string(&manifest).map_err(|_|invalid())?}});
+                fields["proof"] = json!({"stringValue":cloud.proof(w,h.rev+1,&title,&manifest,h.deleted.is_some())?});
+                if h.deleted.is_some() {
+                    fields["original"] = json!({"stringValue":title});
+                    let old = field(&doc["fields"]["title"], "stringValue")?;
+                    let day = old.rsplit('.').next().ok_or_else(invalid)?;
+                    fields["title"] = json!({"stringValue":format!("{title}.deleted.{day}")});
+                    fields["deletedAt"] = doc["fields"]["deletedAt"].clone();
+                }
+                writes.push(json!({"update":{"name":cloud.path_for(w),"fields":fields},"currentDocument":{"updateTime":h.updated}}));
+                let size = serde_json::to_vec(&writes).map_err(|_| invalid())?.len();
+                if size > 9 * 1024 * 1024 {
+                    return Err(bad("An existing workspace exceeds the 9 MiB upgrade batch limit. Split it locally and retry. The group remains locked against plaintext writes."));
+                }
+                cloud.commit(writes)?;
+            }
+            page = response["nextPageToken"]
+                .as_str()
+                .unwrap_or_default()
+                .into();
+            if page.is_empty() {
+                break;
+            }
+        }
+        super::secure::mark_ready(device)?;
+        Ok(())
     }
     fn get(&self, suffix: &str) -> Result<Option<Value>> {
         if let Some(guard) = self.guard {
@@ -179,10 +348,15 @@ impl<'a> Firestore<'a> {
         if !valid_id(w) || !self.device.allows(w) {
             return Err(bad("This device has no permission for this workspace."));
         }
-        self.get(&format!("/{w}"))?
+        let head = self
+            .get(&format!("/{w}"))?
             .as_ref()
             .map(Head::parse)
-            .transpose()
+            .transpose()?;
+        if let Some(h) = &head {
+            self.verify_head(w, h)?;
+        }
+        Ok(head)
     }
     fn path_for(&self, w: &str) -> String {
         format!(
@@ -205,7 +379,8 @@ impl<'a> Firestore<'a> {
         Ok(())
     }
     fn entry(&self, id: &str, h: &Head) -> Result<Value> {
-        let mut row = json!({"id":id,"name":h.title,"rev":h.rev,"deletedAt":h.deleted});
+        self.verify_head(id, h)?;
+        let mut row = json!({"id":id,"name":self.title(id,h)?,"rev":h.rev,"deletedAt":h.deleted});
         if h.deleted
             .is_some_and(|at| at + super::catalog::KEEP <= super::now())
         {
@@ -250,8 +425,13 @@ impl<'a> Firestore<'a> {
         {
             return Err(bad("This workspace is no longer recoverable."));
         }
-        self.commit(vec![json!({"currentDocument":{"updateTime":h.updated},"update":{"name":self.path_for(id),
-            "fields":{"title":{"stringValue":h.title},"manifest":{"stringValue":serde_json::to_string(&h.manifest).map_err(|_|invalid())?},"rev":{"integerValue":(h.rev+1).to_string()}}}})])
+        let mut fields = json!({"title":{"stringValue":h.title},"manifest":{"stringValue":serde_json::to_string(&h.manifest).map_err(|_|invalid())?},"rev":{"integerValue":(h.rev+1).to_string()}});
+        if h.encrypted {
+            fields["format"] = json!({"integerValue":"3"});
+            fields["proof"] =
+                json!({"stringValue":self.proof(id,h.rev+1,&h.title,&h.manifest,false)?});
+        }
+        self.commit(vec![json!({"currentDocument":{"updateTime":h.updated},"update":{"name":self.path_for(id),"fields":fields}})])
     }
     pub fn recover_remote(&self, id: &str, expected: i64) -> Result<()> {
         let h = self
@@ -300,6 +480,7 @@ impl<'a> Firestore<'a> {
         Ok(spaces)
     }
     fn download(&self, w: &str, head: &Head, base: &Notes) -> Result<Notes> {
+        self.verify_head(w, head)?;
         let mut cache = blocks(base)?;
         let mut notes = Notes::default();
         let mut remaining = head.manifest.len();
@@ -334,6 +515,16 @@ impl<'a> Firestore<'a> {
                     return Err(invalid());
                 }
                 remaining -= 1;
+                let chunk = if head.encrypted {
+                    self.key
+                        .as_ref()
+                        .ok_or_else(|| bad("An encrypted group key is required."))?
+                        .open(&self.context(w, &format!("block/{key}")), &chunk)?
+                } else if self.key.is_some() {
+                    return Err(bad("Finish upgrading this group's cloud encryption."));
+                } else {
+                    chunk
+                };
                 bytes.extend(chunk);
             }
             if !bytes.is_empty() {
@@ -354,7 +545,7 @@ impl<'a> Firestore<'a> {
             return Err(bad("Restore the workspace before opening it."));
         }
         Ok((
-            h.title.clone(),
+            self.title(w, &h)?,
             self.download(w, &h, &Notes::default())?,
             h.rev,
         ))
@@ -427,7 +618,19 @@ impl<'a> Firestore<'a> {
         let mut writes = vec![];
         let mut manifest = Manifest::new();
         let new_blocks = blocks(local)?;
+        let mut base_blocks = blocks(base)?;
         for (key, chunk) in new_blocks {
+            if self.key.is_some() && base_blocks.remove(&key).as_ref() == Some(&chunk) {
+                if let Some(hash) = head.as_ref().and_then(|h| h.manifest.get(&key)) {
+                    manifest.insert(key, hash.clone());
+                    continue;
+                }
+            }
+            let chunk = if let Some(secret) = &self.key {
+                secret.seal(&self.context(w, &format!("block/{key}")), &chunk)?
+            } else {
+                chunk
+            };
             let hash = digest(&chunk);
             if head.as_ref().and_then(|h| h.manifest.get(&key)) != Some(&hash) {
                 writes.push(json!({"update":{"name":format!("{path}/blocks/{key}"),"fields":{"body":{"bytesValue":B64.encode(chunk)}}}}));
@@ -444,9 +647,17 @@ impl<'a> Firestore<'a> {
             None => json!({"exists":false}),
         };
         let title = if pending == Some("rename") || pending == Some("delete") {
-            name
+            name.to_string()
         } else {
-            head.as_ref().map(|h| h.title.as_str()).unwrap_or(name)
+            head.as_ref()
+                .map(|h| self.title(w, h))
+                .transpose()?
+                .unwrap_or_else(|| name.to_string())
+        };
+        let title = if let Some(secret) = &self.key {
+            secret.text(&self.context(w, "title"), &title)?
+        } else {
+            title
         };
         writes.push(
             json!({"currentDocument":condition,"update":{"name":path,"fields":{
@@ -454,6 +665,12 @@ impl<'a> Firestore<'a> {
                 "manifest":{"stringValue":serde_json::to_string(&manifest).map_err(|_|invalid())?}
             }}}),
         );
+        if self.key.is_some() {
+            let f = &mut writes.last_mut().unwrap()["update"]["fields"];
+            f["format"] = json!({"integerValue":"3"});
+            f["proof"] =
+                json!({"stringValue":self.proof(w,next,&title,&manifest,pending==Some("delete"))?});
+        }
         if pending == Some("delete") {
             let write = writes.last_mut().unwrap();
             let day = time::OffsetDateTime::now_utc().date();

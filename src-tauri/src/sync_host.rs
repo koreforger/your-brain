@@ -22,19 +22,22 @@ pub async fn network_proxy(
     setting: Option<engine::proxy::Setting>,
 ) -> Result<Value> {
     let folder = app.path().app_local_data_dir().map_err(|_| stopped())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        match (action.as_str(), setting) {
-            ("read", None) => Ok(serde_json::json!(engine::proxy::read(&folder)?)),
-            ("check", None) => Ok(Value::String(engine::proxy::read(&folder)?.check()?)),
-            ("test", Some(setting)) => Ok(Value::String(setting.check()?)),
-            ("save", Some(setting)) => {
-                setting.save(&folder)?;
-                app.state::<Worker>().0.online.store(false, Ordering::Release);
-                Ok(Value::Null)
-            }
-            _ => Err(AppError::new("settings", "Choose a proxy setting.")),
+    tauri::async_runtime::spawn_blocking(move || match (action.as_str(), setting) {
+        ("read", None) => Ok(serde_json::json!(engine::proxy::read(&folder)?)),
+        ("check", None) => Ok(Value::String(engine::proxy::read(&folder)?.check()?)),
+        ("test", Some(setting)) => Ok(Value::String(setting.check()?)),
+        ("save", Some(setting)) => {
+            setting.save(&folder)?;
+            app.state::<Worker>()
+                .0
+                .online
+                .store(false, Ordering::Release);
+            Ok(Value::Null)
         }
-    }).await.map_err(|_| stopped())?
+        _ => Err(AppError::new("settings", "Choose a proxy setting.")),
+    })
+    .await
+    .map_err(|_| stopped())?
 }
 
 #[derive(Default, Clone)]
@@ -152,7 +155,10 @@ pub async fn cloud(
         worker.start(app, folder.clone())?;
         let id = id.unwrap_or_default();
         if action == "opened" || action == "network" {
-            worker.0.online.store(online == Some(true), Ordering::Release);
+            worker
+                .0
+                .online
+                .store(online == Some(true), Ordering::Release);
             worker.send(if action == "opened" && online == Some(true) {
                 Event::Open(id)
             } else {
@@ -161,15 +167,42 @@ pub async fn cloud(
             return Ok(Value::Null);
         }
         if !worker.0.online.load(Ordering::Acquire)
-            && matches!(action.as_str(), "connect" | "invite" | "list" | "join" | "recover" | "publish" | "run" | "all" | "resume")
+            && matches!(
+                action.as_str(),
+                "connect"
+                    | "invite"
+                    | "list"
+                    | "join"
+                    | "recover"
+                    | "publish"
+                    | "run"
+                    | "all"
+                    | "resume"
+                    | "createGroup"
+                    | "upgradeEncryption"
+                    | "members"
+                    | "recoveryKit"
+                    | "revokeDevice"
+                    | "revokeInvitation"
+            )
         {
-            return Err(AppError::new("offline", "Sync is offline. Check the proxy settings and retry."));
+            return Err(AppError::new(
+                "offline",
+                "Sync is offline. Check the proxy settings and retry.",
+            ));
         }
         let mut db = repository::open(&folder)?;
         if matches!(action.as_str(), "join" | "restore") {
-            let active: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=?1 AND archived IS NULL)", [&id], |r| r.get(0))?;
+            let active: bool = db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=?1 AND archived IS NULL)",
+                [&id],
+                |r| r.get(0),
+            )?;
             if !active {
-                crate::workspace_settings::ensure_room(&db, crate::workspace_settings::read(&folder)?)?;
+                crate::workspace_settings::ensure_room(
+                    &db,
+                    crate::workspace_settings::read(&folder)?,
+                )?;
             }
         }
         let result = engine::execute(
@@ -179,9 +212,17 @@ pub async fn cloud(
             &id,
             token.as_deref().unwrap_or_default(),
         );
+        if result.is_ok() && matches!(action.as_str(), "createGroup" | "upgradeEncryption") {
+            if let Some(key) = crate::ai_credentials::read()? {
+                if engine::secure::openrouter(&db)? == Some(None) {
+                    engine::secure::save_openrouter(&db, Some(&key))?;
+                }
+                crate::ai_credentials::remove()?;
+            }
+        }
         match action.as_str() {
             "status" | "list" | "compare" | "invite" => {}
-            "disconnect" | "connect" => worker.send(Event::Reset),
+            "disconnect" | "connect" | "createGroup" => worker.send(Event::Reset),
             "resume" => worker.send(Event::Open(id)),
             _ => worker.wake(),
         }

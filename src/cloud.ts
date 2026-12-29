@@ -33,6 +33,10 @@ export interface Review {
   originalTitle: string | null; original: string | null; originalRevision: number | null
 }
 export interface CloudState {
+  groupName?: string
+  recovery?: boolean
+  encrypted?: boolean
+  members?: { uid: string; thisDevice: boolean }[]
   invitation?: string
   detail?: Review
   online?: boolean
@@ -41,7 +45,7 @@ export interface CloudState {
   changed: string[]
   available: Remote[] | null
 }
-export type Action = 'rename' | 'delete' | 'restore' | 'recover' | 'invite' | 'status' | 'connect' | 'disconnect' | 'list' | 'publish' | 'join' | 'pause' | 'resume' | 'run' | 'apply' | 'unlink' | 'acknowledge' | 'all' | 'cancel' | 'compare' | 'copy' | 'original' | 'both'
+export type Action = 'detachForeign' | 'revokeInvitation' | 'createGroup' | 'upgradeEncryption' | 'members' | 'revokeDevice' | 'recoveryKit' | 'rename' | 'delete' | 'restore' | 'recover' | 'invite' | 'status' | 'connect' | 'disconnect' | 'list' | 'publish' | 'join' | 'pause' | 'resume' | 'run' | 'apply' | 'unlink' | 'acknowledge' | 'all' | 'cancel' | 'compare' | 'copy' | 'original' | 'both'
 
 export function useCloud(active: () => string | undefined, canApply: () => boolean,
     hold: () => Promise<boolean>, release: (changed: string[]) => Promise<void>) {
@@ -52,7 +56,7 @@ export function useCloud(active: () => string | undefined, canApply: () => boole
   const connection = ref<Connection>('idle')
   const online = computed(() => connection.value === 'online')
   const connectionError = ref('')
-  const remoteActions: Action[] = ['connect','list','invite','join','recover','publish','run','all','resume']
+  const remoteActions: Action[] = ['revokeInvitation','createGroup','upgradeEncryption','members','revokeDevice','recoveryKit','connect','list','invite','join','recover','publish','run','all','resume']
   const label = computed(() => {
     const w = cloud.value?.workspaces.find(w => w.id === active())
     if (cloud.value?.device && !online.value) return connection.value === 'offline' ? 'Offline' : 'Checking connection'
@@ -79,9 +83,10 @@ export function useCloud(active: () => string | undefined, canApply: () => boole
   let reading = false
   let version = 0
   let detail: Review | undefined
+  let members: CloudState['members']
   function update(state: CloudState) {
     const previous = cloud.value
-    cloud.value = { ...state, online: online.value, detail }
+    cloud.value = { ...state, online: online.value, detail, members }
     if (state.device && connection.value === 'idle') void verify()
     if (!state.device && previous?.device) {
       ++probe
@@ -204,11 +209,12 @@ export function useCloud(active: () => string | undefined, canApply: () => boole
         if (!held) throw Error('Finish saving your edits before syncing.')
       }
       const state = await request(action,action === 'run' ? active() : id,token)
+      if (state.members) members=state.members
       changed = state.changed
       if (action === 'compare') detail = state.detail
       else detail = undefined
       if (state.available) remotes.value = state.available
-      if (action === 'disconnect' || action === 'connect') remotes.value = undefined
+      if (action === 'disconnect' || action === 'connect' || action === 'createGroup') { remotes.value = undefined; members=undefined }
       if (action === 'join') remotes.value = remotes.value?.filter(r => r.id !== id)
       update(state)
     } catch (error) {

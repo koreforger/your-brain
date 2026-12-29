@@ -1,8 +1,10 @@
 mod auth;
 mod catalog;
+mod crypto;
 #[cfg(windows)]
 pub mod proxy;
 mod schedule;
+pub mod secure;
 #[cfg(windows)]
 mod windows;
 #[cfg(target_os = "android")]
@@ -83,7 +85,9 @@ pub fn status(db: &Connection) -> Result<Value> {
             "checked":row.get::<_,Option<i64>>(6)?,"issue":row.get::<_,Option<String>>(7)?,
             "incoming":row.get::<_,bool>(8)?,"conflicts":row.get::<_,Option<i64>>(9)?.unwrap_or_default(),"changes":changes,"reviews":reviews,"due":due,"manual":row.get::<_,Option<bool>>(11)?.unwrap_or_default(),"blocked":row.get::<_,Option<bool>>(12)?.unwrap_or_default(),"running":row.get::<_,Option<bool>>(13)?.unwrap_or_default()}));
     }
-    Ok(json!({"device":device,"workspaces":list}))
+    let encrypted = device.as_ref().is_some_and(secure::ready);
+    let group_name = device.as_ref().map(secure::group_name);
+    Ok(json!({"device":device,"encrypted":encrypted,"groupName":group_name,"workspaces":list}))
 }
 fn apply_pending(db: &mut Connection, d: &Device) -> Result<Vec<String>> {
     let mut changed = vec![];
@@ -235,7 +239,9 @@ fn client_for(_db: &Connection, _session: &Session) -> Result<reqwest::blocking:
     }
     #[cfg(windows)]
     {
-        let folder = _db.path().and_then(|p| std::path::Path::new(p).parent())
+        let folder = _db
+            .path()
+            .and_then(|p| std::path::Path::new(p).parent())
             .ok_or_else(|| bad("Cannot locate the sync settings on this PC."))?;
         proxy::read(folder)?.client()
     }
@@ -260,9 +266,11 @@ pub fn execute(
             changed.push(id.to_string());
         }
         "connect" => session.pair(db, &client_for(db, session)?, input)?,
+        "createGroup" => secure::create(db, session, &client_for(db, session)?, input)?,
         "disconnect" => {
             if let Some(device) = Device::load(db)? {
-                device.forget()?
+                device.forget()?;
+                secure::forget(&device)?;
             }
             let tx = db.transaction()?;
             tx.execute("UPDATE cloud_links SET paused=1,manual=0,lease=NULL,lease_until=NULL,continuation=NULL WHERE paused=0", [])?;
@@ -276,6 +284,47 @@ pub fn execute(
                 return Err(bad("Workspace unavailable on this device."));
             }
             match action {
+                "detachForeign" => {
+                    let tx = db.transaction()?;
+                    let removed=tx.execute("DELETE FROM cloud_links WHERE workspace=?1 AND (project<>?2 OR group_id<>?3)",params![id,device.project,device.group])?;
+                    if removed != 1 {
+                        return Err(bad("This workspace has no link to another group."));
+                    }
+                    tx.execute("UPDATE workspaces SET pending=NULL,deleted_rev=NULL,observed=NULL,remote=NULL,catalog_rev=0 WHERE id=?1 AND archived IS NULL",[id])?;
+                    tx.commit()?;
+                }
+                "upgradeEncryption" => {
+                    Firestore::upgrade(&device, session, &client_for(db, session)?)?;
+                    // Ciphertext migration is a revision update. Existing baselines
+                    // still merge normally when the next sync downloads it.
+                    db.execute("UPDATE cloud_links SET blocked=0,issue=NULL,manual=1 WHERE project=?1 AND group_id=?2 AND paused=0",params![device.project,device.group])?;
+                }
+                "recoveryKit" => {
+                    invitation = Some(secure::invite(
+                        session,
+                        &device,
+                        &client_for(db, session)?,
+                        true,
+                    )?)
+                }
+                "members" => detail = secure::members(session, &device, &client_for(db, session)?)?,
+                "revokeDevice" => {
+                    secure::revoke(session, &device, &client_for(db, session)?, input)?
+                }
+                "revokeInvitation" => {
+                    secure::revoke_invitation(session, &device, &client_for(db, session)?, input)?
+                }
+                "groupAiStatus" => {
+                    detail = json!({"hasKey":secure::openrouter(db)?.flatten().is_some()})
+                }
+                "saveGroupAi" => {
+                    if input.len() > 2560
+                        || input.chars().any(|c| c.is_whitespace() || c.is_control())
+                    {
+                        return Err(bad("Enter a valid OpenRouter key without spaces."));
+                    }
+                    secure::save_openrouter(db, if input.is_empty() { None } else { Some(input) })?;
+                }
                 "invite" => invitation = Some(session.invite(&device, &client_for(db, session)?)?),
                 "compare" | "original" | "copy" | "both" => {
                     if !linked(db, &device, true)?.contains(&id.to_string()) {
@@ -368,7 +417,11 @@ pub fn execute(
     }
     let mut data = status(db)?;
     data["detail"] = detail;
+    if action == "members" {
+        data["members"] = data["detail"].take();
+    }
     data["invitation"] = json!(invitation);
+    data["recovery"] = json!(action == "recoveryKit");
     data["changed"] = json!(changed);
     data["available"] = json!(available);
     Ok(data)

@@ -55,7 +55,8 @@ onMounted(()=>{void load();void loadCatalog()})
     <template v-if="settings">
       <label for="openrouter-key">OpenRouter API key</label>
       <input id="openrouter-key" v-model="key" type="password" maxlength="4096" autocomplete="off" spellcheck="false" :disabled="busy" :placeholder="settings.hasKey ? 'Key saved · enter a replacement if needed' : 'Paste your OpenRouter API key'" @input="saved = false" />
-      <p class="hint">{{ settings.hasKey ? 'A key is saved in Windows Credential Manager.' : 'The key will be stored in Windows Credential Manager.' }} It stays on this PC and is not synced with notes.</p>
+      <p class="hint" v-if="settings.sharedKey">One OpenRouter key for this group and all its models. Saving or removing it updates every trusted device. It is encrypted before it reaches Firebase.</p>
+      <p class="hint" v-else>The key is kept in Windows Credential Manager. Create or upgrade an encrypted group to share one key with your other devices.</p>
       <label>Models and fallback order</label>
       <ModelOrder v-model="models" :catalog="catalog" :loading="catalogLoading" :problem="catalogError" :disabled="busy" @refresh="loadCatalog(true)" @update:model-value="saved=false"/>
       <label for="ai-prompt">Default rewrite prompt</label>
@@ -64,7 +65,7 @@ onMounted(()=>{void load();void loadCatalog()})
       <p class="hint">You can adjust this prompt for one attempt in the rewrite review. No document changes until you accept a proposal.</p>
       <p v-if="saved" role="status">AI settings saved.</p>
       <div class="form-buttons">
-        <button v-if="settings.hasKey" type="button" class="secondary" :disabled="busy" @click="save(true)">Remove saved key</button>
+        <button v-if="settings.hasKey" type="button" class="secondary" :disabled="busy" @click="save(true)">{{settings.sharedKey?'Remove group key':'Remove saved key'}}</button>
         <button class="primary" :disabled="busy || !prompt.trim() || !models.some(m=>m.enabled) || !models.length || (!!continueLabel && !settings.hasKey && !key.trim())">{{ busy ? 'Saving…' : continueLabel || 'Save AI settings' }}</button>
       </div>
     </template>

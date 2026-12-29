@@ -18,6 +18,9 @@ import androidx.core.content.ContextCompat
 import io.noties.markwon.Markwon
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import com.google.zxing.integration.android.IntentIntegrator
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.BarcodeEncoder
 
 class MainActivity : Activity() {
     companion object {
@@ -420,6 +423,18 @@ class MainActivity : Activity() {
         },top=20)
         if(device==null){
             section("Connect this phone")
+            body.pack(button("Create encrypted group",true){
+                val name=field("Group name").apply{setText("My group")}
+                AlertDialog.Builder(this).setTitle("Create group").setView(name)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Create"){_,_->
+                        if(name.text.isNotBlank())command("createGroup","",JSONObject().put("name",name.text.toString().trim()).toString())
+                    }.show()
+            },top=12)
+            body.pack(button("Scan invitation QR"){
+                if(!networkBusy) IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                    .setPrompt("Scan a trusted device invitation or your recovery kit")
+                    .setBeepEnabled(false).setOrientationLocked(false).initiateScan()
+            },top=10)
             body.pack(text("Paste an invitation from a paired device. Your notes stay local until you share them.",15f,dim),top=10)
             val token=field("Token or invitation").apply { inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
             body.pack(token,top=12)
@@ -431,6 +446,9 @@ class MainActivity : Activity() {
             section("Manage")
             line("Open from cloud","Download or restore a workspace"){command("list")}
             line("Devices",device.getString("label")){account()}
+            if(item.optBoolean("foreign"))line("Release old group link","Keep local notes and publish them to this group"){
+                confirm("Release the previous link?","Keep this local copy. Old cloud notes and unapplied remote changes remain in the previous group. You can then publish here with fresh encryption keys.","Release link"){command("detachForeign",id)}
+            }
             if(item.optBoolean("manual"))body.pack(nav("Cancel queued sync"){command("cancel",id)},top=10)
             if(item.optBoolean("linked") && !item.optBoolean("paused"))body.pack(nav("Pause sync"){command("pause",id)},top=10)
         }
@@ -440,6 +458,22 @@ class MainActivity : Activity() {
         screen("account");header("Devices"){devices()}
         section("This phone")
         body.pack(text(device.getString("label"),21f,ink,true),top=12)
+        if(!state.optBoolean("encrypted") && device.isNull("spaces")) {
+            line("Upgrade cloud encryption","Encrypt existing cloud notes; other devices must rejoin"){
+                confirm("Upgrade this group?","Update all installations first. Cloud sync will pause until the upgrade finishes. Reinvite other devices afterwards.","Upgrade"){command("upgradeEncryption")}
+            }
+        }
+        if(state.optBoolean("encrypted")) {
+            body.pack(text("Cloud notes and names are encrypted. Local notes stay readable without an app lock.",14f,dim),top=12)
+            line("Shared OpenRouter key","One key for this group"){command("groupAiStatus")}
+            line("Group recovery kit","Reconnect if all other devices are lost"){command("recoveryKit")}
+            line("Trusted devices","Revoke another installation"){command("members")}
+            line("Revoke a kit or invitation","Disable future joins"){
+                val value=field("Paste invitation or recovery kit").apply{inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+                AlertDialog.Builder(this).setTitle("Revoke setup kit").setView(value).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Revoke"){_,_->command("revokeInvitation","",value.text.toString().trim());value.text.clear()}.show()
+            }
+        }
         if(device.isNull("spaces"))line("Invite another device","Single use · 10 minutes"){
             confirm("Invite a trusted device?","It can read, change and delete all shared workspaces and invite other devices.","Create invitation"){command("invite")}
         }
@@ -448,7 +482,7 @@ class MainActivity : Activity() {
             inform("Device ID copied")
         }
         body.pack(nav("Disconnect this phone"){
-            confirm("Disconnect this phone?","Local notes will stay here. You’ll need a new invitation to reconnect.","Disconnect"){command("disconnect")}
+            confirm("Disconnect this phone?","Local notes stay here. The saved encryption key is removed. Save a recovery kit first if this is your last trusted device. You’ll need another device’s invitation or your recovery kit to reconnect.","Disconnect"){command("disconnect")}
         },top=14)
     }
     // Only listen while the user has the pairing prompt visible. ADB forwards
@@ -483,7 +517,7 @@ class MainActivity : Activity() {
                     val bytes=ByteArray(count)
                     stream.readFully(bytes)
                     val token=String(bytes,Charsets.US_ASCII)
-                    require(token.startsWith("yb1.") || token.startsWith("yb2."))
+                    require(token.startsWith("yb1.") || token.startsWith("yb2.") || token.startsWith("yb3."))
                     token
                 }
             }
@@ -494,9 +528,44 @@ class MainActivity : Activity() {
             }
         }.start()
     }
-    private fun invitation(key:String){
-        val dialog=AlertDialog.Builder(this).setTitle("Invitation ready")
-            .setMessage("Paste it privately on the new device within 10 minutes. Clear your clipboard afterwards.")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        val scan=IntentIntegrator.parseActivityResult(requestCode,resultCode,data)
+        if(scan!=null){
+            val value=scan.contents?:return
+            if(value.startsWith("yb3."))command("connect","",value) else inform("Scan a Your Brain encrypted invitation.")
+            return
+        }
+        super.onActivityResult(requestCode,resultCode,data)
+    }
+    private fun sharedAi(hasKey:Boolean){
+        val value=field(if(hasKey)"Enter replacement OpenRouter key" else "OpenRouter API key").apply{inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+        val panel=column().apply{
+            setPadding(dp(20),dp(10),dp(20),dp(10));pack(text("One key for all trusted group devices and models. Changes are encrypted before upload.",14f,dim));pack(value,top=12)
+        }
+        val dialog=AlertDialog.Builder(this).setTitle("Shared OpenRouter key").setView(panel)
+            .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+                if(value.text.isNotBlank())command("saveGroupAi","",value.text.toString().trim());value.text.clear()
+            }
+        if(hasKey)dialog.setNeutralButton("Remove for group"){_,_->confirm("Remove shared AI key?","All trusted devices will stop using this key.","Remove"){command("saveGroupAi")}}
+        dialog.show()
+    }
+    private fun trustedDevices(value:JSONObject){
+        val members=value.optJSONArray("members")?:return
+        val peers=(0 until members.length()).map{members.getJSONObject(it)}.filter{!it.optBoolean("thisDevice")}
+        AlertDialog.Builder(this).setTitle("Trusted devices").setItems(peers.map{it.getString("uid")}.toTypedArray()){_,i->
+            val uid=peers[i].getString("uid")
+            confirm("Revoke this device?","It will lose Firebase access. Copied notes and keys cannot be erased. If compromised, create a new group and replace the OpenRouter key.","Revoke"){command("revokeDevice","",uid)}
+        }.setNegativeButton("Close",null).show()
+    }
+    private fun invitation(key:String,recovery:Boolean=false){
+        val panel=column().apply{
+            setPadding(dp(16),dp(12),dp(16),dp(12))
+            pack(text(if(recovery)"Save this in your password manager. It grants group access until revoked, even if every device is lost." else "Scan on the new device within 10 minutes. It grants all group notes and the shared AI key. Clear your clipboard afterwards.",14f,dim))
+            val image=ImageView(this@MainActivity).apply{setImageBitmap(BarcodeEncoder().encodeBitmap(key,BarcodeFormat.QR_CODE,768,768));adjustViewBounds=true}
+            pack(image,top=10)
+        }
+        val dialog=AlertDialog.Builder(this).setTitle(if(recovery)"Group recovery kit" else "Invitation ready")
+            .setView(panel)
             .setNegativeButton("Close",null).setPositiveButton("Copy invitation"){_,_->
                 val clip=ClipData.newPlainText("Your Brain invitation",key)
                 clip.description.extras=PersistableBundle().apply {putBoolean("android.content.extra.IS_SENSITIVE",true)}
@@ -504,7 +573,7 @@ class MainActivity : Activity() {
                 inform("Invitation copied")
             }.show()
         val close=Runnable { dialog.dismiss() }
-        body.postDelayed(close,600000);dialog.setOnDismissListener{body.removeCallbacks(close)}
+        if(!recovery)body.postDelayed(close,600000);dialog.setOnDismissListener{body.removeCallbacks(close)}
     }
     private fun available(value:JSONObject){
         val options=value.getJSONArray("available")
@@ -524,7 +593,7 @@ class MainActivity : Activity() {
         workspace=spaces().first{it.getString("id")==id};query="";offset=0;home();command("open",id)
     }
     private fun command(action:String,id:String="",input:String=""){
-        val network=action in setOf("open","connect","join","list","disconnect","invite","recover")
+        val network=action in setOf("open","connect","join","list","disconnect","invite","recover","createGroup","upgradeEncryption","members","revokeDevice","recoveryKit","revokeInvitation","groupAiStatus","saveGroupAi")
         val interactive=network && action!="open"
         if(interactive && networkBusy)return
         val origin=page
@@ -543,6 +612,9 @@ class MainActivity : Activity() {
                         "save","capture" -> { query="";offset=0;home();inform("Saved on device");reload() }
                         "open" -> reload()
                         "invite" -> if(page==origin){inform("");invitation(value.getString("invitation"))}
+                        "recoveryKit" -> if(page==origin){inform("");invitation(value.getString("invitation"),true)}
+                        "members" -> if(page==origin){inform("");trustedDevices(value)}
+                        "groupAiStatus" -> if(page==origin){inform("");sharedAi(value.getJSONObject("detail").optBoolean("hasKey"))}
                         "list" -> if(page==origin){inform("");available(value)}
                         "join" -> {update(value);if(page==origin)select(id)}
                         "recover" -> if(page==origin){inform("Restored. Choose the workspace to download it.");available(value)}
@@ -552,6 +624,7 @@ class MainActivity : Activity() {
                             update(value)
                             if(page=="devices")devices()
                             if(page=="workspaces")workspaces()
+                            if(page=="account")account()
                             if(action=="connect")inform("Connected. Open from cloud to download your workspace.")
                         }
                     }
